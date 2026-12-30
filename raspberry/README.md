@@ -203,4 +203,4 @@ git pull upstream master
 
 Poi cancella la vecchia copia sul Raspberry (`rm -rf ~/canary`, altrimenti la nuova finisce dentro la vecchia), ricopia la cartella come al passo 2 e rilancia `sudo bash raspberry/install.sh`. Configurazione e registro non vengono toccati: per usare anche la nuova configurazione del progetto, cancella prima `/etc/opencanaryd/opencanary.conf`.
 
-Tutto il nostro codice sta nella cartella `raspberry/`.
+Il nostro codice sta nelle cartelle `raspberry/` (la scheda) e `pannello/` (la pagina per leggere gli eventi dal PC).

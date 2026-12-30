@@ -1,0 +1,267 @@
+"""Local dashboard for the canary honeypot: reads its log over USB (adb).
+
+Usage: python pannello/pannello.py   ->  http://localhost:8765
+Standard library only. Listens on this PC only.
+"""
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = 8765
+HERE = Path(__file__).resolve().parent
+CACHE_SECONDS = 3
+
+# `tail` caps what we transfer; rotated files come first or last, we sort later.
+REMOTE = (
+    "[ -d /etc/opencanaryd ] || exit;"  # another device, such as a phone
+    "echo @@service $(systemctl is-active canary);"
+    "echo @@ip $(ip -4 -o addr show scope global wlan0 | awk '{print $4}' | cut -d/ -f1);"
+    "if [ -r /var/log/canary/canary.log ];"
+    "then echo @@log; tail -q -n 5000 /var/log/canary/canary.log*;"
+    "else echo @@denied; fi"
+)
+
+WINDOWS_PORTS = {
+    135: "servizi di Windows",
+    139: "condivisione file",
+    445: "condivisione file",
+}
+
+
+def find_adb():
+    local = Path(os.environ.get("LOCALAPPDATA", ""))
+    arduino = local / "Arduino15/packages/arduino/tools/adb"
+    candidates = [local / "Android/Sdk/platform-tools/adb.exe"]
+    candidates += sorted(arduino.glob("*/adb.exe"), reverse=True)
+    for path in candidates:
+        if path.is_file():
+            return str(path)
+    return shutil.which("adb")
+
+
+def parse_events(lines):
+    """Turn raw log lines into rows for the page, newest first."""
+    raw = []
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # line cut by log rotation
+        if isinstance(event, dict) and event.get("logtype") != 1001:
+            raw.append(event)
+    raw.sort(key=lambda e: str(e.get("utc_time", "")))
+
+    rows = []
+    ssh = {}  # one SSH connection logs several events: show them as one row
+    for event in raw:
+        kind = event.get("logtype")
+        data = event.get("logdata")
+        data = data if isinstance(data, dict) else {}
+        port = event.get("dst_port")
+        when = str(event.get("utc_time", ""))[:26].replace(" ", "T") + "Z"
+        row = {
+            "time": when,
+            "source": str(event.get("src_host", "")),
+            "user": None,
+            "password": None,
+            "client": None,
+        }
+
+        def text(key):
+            value = data.get(key)
+            return None if value is None else str(value)
+
+        if kind in (4000, 4001, 4002):
+            key = (event.get("src_host"), event.get("src_port"))
+            if kind == 4000:
+                ssh.pop(key, None)
+            previous = ssh.get(key)
+            if previous is None or (kind == 4002 and previous["level"] == "alto"):
+                row.update(service="SSH", level="medio")
+                row["what"] = "Si è collegato senza provare password"
+                rows.append(row)
+                ssh[key] = row
+            else:
+                row = previous
+            row["client"] = text("REMOTEVERSION") or row["client"]
+            if kind == 4002:
+                row["time"] = when  # a password is news even on a known connection
+                row.update(level="alto", what="Ha provato ad accedere")
+                row.update(user=text("USERNAME"), password=text("PASSWORD"))
+            continue
+
+        row["client"] = text("USERAGENT")
+        if kind == 3000:
+            row.update(service="Pagina web", level="basso")
+            row["what"] = "Ha aperto la finta schermata di Windows"
+        elif kind == 3001:
+            row.update(service="Pagina web", level="alto")
+            row["what"] = "Ha provato ad accedere"
+            row.update(user=text("USERNAME"), password=text("PASSWORD"))
+        elif kind == 14001:
+            row.update(service="Desktop remoto", level="alto")
+            row["what"] = "Ha provato ad accedere"
+            row["user"] = text("USERNAME")
+        elif kind == 18001 and port in WINDOWS_PORTS:
+            row.update(service=f"Porta {port}", level="medio")
+            row["what"] = f"Ha bussato alla porta {port} ({WINDOWS_PORTS[port]})"
+        elif kind == 2000:
+            row.update(service="FTP", level="alto", what="Ha provato ad accedere")
+            row.update(user=text("USERNAME"), password=text("PASSWORD"))
+        else:
+            row.update(service=f"Porta {port}", level="medio")
+            row["what"] = f"Altro evento (tipo {kind})"
+        rows.append(row)
+    rows.sort(key=lambda r: r["time"], reverse=True)
+    return rows
+
+
+def parse_output(output):
+    head, sep, log = output.partition("@@log\n")
+    result = {"service": None, "ip": None, "events": []}
+    for line in head.splitlines():
+        for field in ("service", "ip"):
+            if line.startswith(f"@@{field} "):
+                result[field] = line.split(" ", 1)[1].strip()
+    if result["service"] is None:
+        result["state"] = "disconnected"
+    elif not sep:
+        result["state"] = "denied"
+    else:
+        result["state"] = "ok"
+        result["events"] = parse_events(log.splitlines())
+    return result
+
+
+def own_address(board_ip):
+    """Address of this PC as the honeypot sees it (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((board_ip, 9))
+            return s.getsockname()[0]
+    except (OSError, TypeError):
+        return None
+
+
+def run_adb(*command):
+    try:
+        run = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return run.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+
+
+def parse_devices(output):
+    # The USB device chooses its serial, and the page puts it in a command to
+    # paste: accept only harmless characters.
+    return re.findall(r"^([A-Za-z0-9][A-Za-z0-9._:-]*)\s+device\s*$", output, re.M)
+
+
+def read_board():
+    adb = find_adb()
+    if adb is None:
+        return {"state": "no-adb", "events": []}
+    result = parse_output("")
+    for serial in parse_devices(run_adb(adb, "devices")):
+        result = parse_output(run_adb(adb, "-s", serial, "shell", REMOTE))
+        if result["state"] != "disconnected":
+            result.update(adb=adb, serial=serial)
+            break
+    result["pc"] = own_address(result["ip"]) if result["ip"] else None
+    return result
+
+
+class Board:
+    """Shares one reading among all open tabs."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.when = 0
+        self.body = b""
+
+    def get(self):
+        with self.lock:
+            if not self.body or time.monotonic() - self.when > CACHE_SECONDS:
+                self.body = json.dumps(read_board()).encode()
+                self.when = time.monotonic()
+            return self.body
+
+
+BOARD = Board()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # Refuse other names for this address: a website could otherwise read
+        # the log through the browser (DNS rebinding).
+        if self.headers.get("Host") not in (f"localhost:{PORT}", f"127.0.0.1:{PORT}"):
+            return self.send_error(403)
+        if self.path == "/":
+            self.reply((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/api/eventi":
+            self.reply(BOARD.get(), "application/json")
+        else:
+            self.send_error(404)
+
+    def reply(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; "
+            "script-src 'unsafe-inline'; connect-src 'self'; img-src data:",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    # On Windows address reuse would let two copies share the port.
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+
+def main():
+    url = f"http://localhost:{PORT}/"
+    show = "--no-browser" not in sys.argv
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print(f"Il pannello sembra gia' aperto: {url}")
+        if show:
+            webbrowser.open(url)
+        return
+    print(f"Pannello attivo su {url}\nPer chiuderlo: chiudi questa finestra o premi Ctrl+C.")
+    if show:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
