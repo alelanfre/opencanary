@@ -2,11 +2,12 @@
 
 ## Cos'e'
 
-Questo progetto installa un **finto NAS** (un disco di rete) su un Raspberry Pi. Il finto NAS risponde su tre servizi:
+Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 bit, come l'Arduino UNO Q) in un **finto PC con Windows 11**. Serve a far uscire allo scoperto chi curioseggia nella rete. Risponde su queste porte:
 
-- FTP sulla porta 21
-- Web sulla porta 80
-- SSH sulla porta 22
+- 80: schermata di accesso in stile Windows (`raspberry/skin/`)
+- 3389: Desktop remoto (registra il nome utente provato)
+- 22: SSH
+- 135, 139, 445: le porte tipiche di Windows, tra cui la condivisione file. Registrano solo chi si collega, senza imitare il servizio
 
 Nessun login riesce mai. Ogni tentativo viene registrato. Nessuno in casa o in ufficio ha motivo di usarlo, quindi ogni accesso e' sospetto.
 
@@ -26,7 +27,7 @@ Il programma e' basato su OpenCanary.
 
 ## Passo 1: spostare l'SSH vero dalla porta 22 alla 2222
 
-Fai questo passo **prima** di installare. Il finto NAS usa la porta 22, quindi l'SSH vero deve cambiare porta.
+Fai questo passo **prima** di installare. Il finto PC usa la porta 22, quindi l'SSH vero deve cambiare porta.
 
 1. Sul Raspberry, crea il file di configurazione (copia e incolla):
 
@@ -86,7 +87,7 @@ Da un altro PC della rete:
 - Apri nel browser `http://indirizzo-del-raspberry` e inserisci credenziali **finte**. Non usare mai password vere: finiscono nel registro.
 - Oppure, da terminale: `ssh prova@indirizzo-del-raspberry`
 
-Se `ssh` avvisa che l'identita' del computer e' cambiata (`REMOTE HOST IDENTIFICATION HAS CHANGED`), qui e' normale: sulla porta 22 ora risponde il finto NAS e non piu' l'SSH vero. Cancella la vecchia voce con `ssh-keygen -R indirizzo-del-raspberry` e riprova.
+Se `ssh` avvisa che l'identita' del computer e' cambiata (`REMOTE HOST IDENTIFICATION HAS CHANGED`), qui e' normale: sulla porta 22 ora risponde il finto PC e non piu' l'SSH vero. Cancella la vecchia voce con `ssh-keygen -R indirizzo-del-raspberry` e riprova.
 
 ## Vedere gli eventi
 
@@ -104,13 +105,34 @@ Ogni evento e' una riga in formato JSON. I campi principali sono:
 
 Tipi di evento (`logtype`):
 
-- 2000: login FTP
 - 3000: visita web
 - 3001: login web
 - 4000: nuova connessione SSH
 - 4001: programma SSH usato da chi si collega
 - 4002: login SSH
+- 14001: tentativo di Desktop remoto
+- 18001: collegamento alle porte 135, 139 o 445
 - 1001: messaggi interni del programma
+
+## Travestimento in rete (opzionale)
+
+Senza questo passo la scheda si presenta in rete con il suo vero nome. Lo script le da' il nome `DESKTOP-4T7QK2M`, la fa rispondere al ping come Windows e spegne gli annunci automatici sulla rete locale:
+
+```
+sudo bash raspberry/travestimento.sh
+```
+
+Per tornare indietro: `sudo bash raspberry/travestimento.sh --undo`. Su Arduino UNO Q, finche' e' attivo App Lab non trova piu' la scheda via Wi-Fi: usa il cavo USB.
+
+L'SSH vero sulla porta 2222 si presenta come Debian e tradisce il trucco. Se puoi gestire la scheda in un altro modo (cavo USB sull'UNO Q, oppure monitor e tastiera), spegnilo:
+
+```
+sudo systemctl disable --now ssh.service ssh.socket
+```
+
+Per riaccenderlo: `sudo systemctl enable --now ssh.service`.
+
+Il nome del PC e l'utente `Ufficio` sono inventati. Se li cambi, non usare quelli veri.
 
 ## Configurazione
 
@@ -143,10 +165,14 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 ## Limiti
 
 - Il rilevamento delle scansioni di porte (portscan) e' spento. Richiede privilegi di root, iptables-legacy e i log del kernel su file, che non sono compatibili con questo servizio senza privilegi.
-- L'indirizzo MAC (l'identificativo della scheda di rete) rivela che il dispositivo e' un Raspberry Pi.
-- Un attaccante esperto puo' riconoscere un honeypot.
+- L'indirizzo MAC (l'identificativo della scheda di rete) puo' rivelare il vero produttore della scheda.
+- Un vero Windows 11 non mostra la schermata di accesso in una pagina web: e' un'esca comoda, non una copia fedele.
+- Desktop remoto e condivisione file non vanno oltre i primi messaggi. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
+- Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni.
 
 ## Disinstallare
+
+Se hai usato il travestimento, prima annullalo con `sudo bash raspberry/travestimento.sh --undo`.
 
 Esegui questi comandi sul Raspberry:
 
@@ -175,6 +201,6 @@ Dal PC, nella cartella del progetto:
 git pull upstream master
 ```
 
-Poi cancella la vecchia copia sul Raspberry (`rm -rf ~/canary`, altrimenti la nuova finisce dentro la vecchia), ricopia la cartella come al passo 2 e rilancia `sudo bash raspberry/install.sh`. Configurazione e registro non vengono toccati.
+Poi cancella la vecchia copia sul Raspberry (`rm -rf ~/canary`, altrimenti la nuova finisce dentro la vecchia), ricopia la cartella come al passo 2 e rilancia `sudo bash raspberry/install.sh`. Configurazione e registro non vengono toccati: per usare anche la nuova configurazione del progetto, cancella prima `/etc/opencanaryd/opencanary.conf`.
 
 Tutto il nostro codice sta nella cartella `raspberry/`.

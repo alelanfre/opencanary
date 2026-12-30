@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DESKTOP-4T7QK2M</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  color: #fff; background: #04142e; overflow: hidden;
+}
+.wall, .lock, .login { position: fixed; inset: 0; }
+.wall {
+  background:
+    radial-gradient(60% 45% at 72% 38%, rgba(120, 205, 255, .75), transparent 70%),
+    radial-gradient(45% 60% at 60% 62%, rgba(0, 120, 215, .85), transparent 72%),
+    radial-gradient(50% 50% at 22% 80%, rgba(66, 58, 170, .55), transparent 70%),
+    linear-gradient(160deg, #03102a 0%, #06305f 55%, #041a3a 100%);
+  transition: filter .35s, transform .35s;
+}
+.wall.blur { filter: blur(28px) brightness(.72); transform: scale(1.12); }
+.lock {
+  display: none; flex-direction: column; align-items: center; padding-top: 14vh;
+  cursor: default; user-select: none; text-shadow: 0 2px 12px rgba(0, 0, 0, .35);
+  transition: transform .35s ease-in, opacity .3s; z-index: 2;
+}
+.lock.on { display: flex; }
+.lock.up { transform: translateY(-100%); opacity: 0; }
+.time { font-size: clamp(72px, 12vw, 128px); font-weight: 600; line-height: 1; }
+.date { font-size: clamp(18px, 2vw, 26px); margin-top: 10px; }
+.login {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0 20px 8vh; transition: opacity .35s;
+}
+.login.hidden { opacity: 0; visibility: hidden; }
+.avatar {
+  width: 176px; height: 176px; border-radius: 50%; background: rgba(230, 236, 244, .92);
+  display: grid; place-items: center; margin-bottom: 18px;
+}
+h1 { font-size: 30px; font-weight: 400; margin-bottom: 20px; }
+form { width: 300px; max-width: 100%; }
+.field {
+  display: flex; height: 38px; margin-bottom: 12px; border-radius: 5px; overflow: hidden;
+  background: rgba(12, 18, 30, .55); border: 1px solid rgba(255, 255, 255, .42);
+}
+.field:focus-within { background: #fff; border-color: #fff; box-shadow: inset 0 -2px #0078d4; }
+input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #fff;
+  font: 15px "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; padding: 0 11px;
+}
+input::placeholder { color: rgba(255, 255, 255, .78); }
+.field:focus-within input { color: #111; }
+.field:focus-within input::placeholder { color: #666; }
+button { border: 0; background: none; color: inherit; cursor: pointer; }
+.go { width: 40px; display: grid; place-items: center; }
+.field:focus-within .go { color: #444; }
+.go:hover, .field:focus-within .go:hover { background: #0078d4; color: #fff; }
+.go:focus-visible { outline: 2px solid #0078d4; outline-offset: -3px; }
+.info, .error { font-size: 14px; line-height: 1.45; text-align: center; }
+.error { margin-bottom: 14px; }
+.info { opacity: .85; margin-top: 4px; }
+.users { position: fixed; left: 28px; bottom: 22px; display: none; flex-direction: column; gap: 4px; z-index: 1; }
+.users.on { display: flex; }
+.users button { display: flex; align-items: center; gap: 12px; padding: 7px 14px 7px 8px; border-radius: 5px; font: 15px "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+.users button:hover, .users button[aria-pressed=true] { background: rgba(255, 255, 255, .18); }
+.users button:focus-visible { outline: 2px solid #fff; }
+.users span { width: 34px; height: 34px; border-radius: 50%; background: rgba(230, 236, 244, .92); color: #5b6675; display: grid; place-items: center; }
+.tray { position: fixed; right: 28px; bottom: 24px; display: flex; gap: 22px; z-index: 3; }
+@media (max-height: 560px) { .avatar { width: 96px; height: 96px; } .lock { padding-top: 8vh; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wall blur" id="wall"></div>
+
+<div class="lock" id="lock">
+  <div class="time" id="time"></div>
+  <div class="date" id="date"></div>
+</div>
+
+<main class="login" id="login">
+  <div class="avatar" aria-hidden="true">
+    <svg width="92" height="92" viewBox="0 0 24 24" fill="none" stroke="#5b6675" stroke-width="1.2"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c.6-4.6 3.9-6.6 8-6.6s7.4 2 8 6.6"/></svg>
+  </div>
+  <h1 id="name">Altro utente</h1>
+  <!--STARTERR--><p class="error" id="error" role="alert">Password non corretta. Riprova.</p><!--ENDERR-->
+  <form method="POST" action="/index.html" id="form">
+    <div class="field" id="userfield"><input type="text" name="username" id="username" placeholder="Nome utente" aria-label="Nome utente" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+    <div class="field">
+      <input type="password" name="password" id="password" placeholder="Password" aria-label="Password" autocomplete="off">
+      <button class="go" type="submit" aria-label="Invia">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </form>
+  <p class="info" id="info">Accedi a: DESKTOP-4T7QK2M</p>
+</main>
+
+<nav class="users" id="users" aria-label="Utenti">
+  <button type="button" id="u0"><span aria-hidden="true">U</span>Ufficio</button>
+  <button type="button" id="u1"><span aria-hidden="true">+</span>Altro utente</button>
+</nav>
+
+<div class="tray" aria-hidden="true">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M12 16v4M8 20h8"/></svg>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5"><path d="M12 3v9M6.5 6.8a8 8 0 1 0 11 0"/></svg>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var lock = $('lock'), login = $('login'), wall = $('wall'), user = $('username'), users = $('users');
+
+  // Known account asks only for the password, "Altro utente" also for the name.
+  // The choice survives a failed login through the query string.
+  var other = location.search === '?u=1';
+  function pick(isOther) {
+    other = isOther;
+    $('name').textContent = other ? 'Altro utente' : 'Ufficio';
+    $('userfield').style.display = other ? '' : 'none';
+    $('info').style.display = other ? '' : 'none';
+    user.value = other ? '' : 'Ufficio';
+    $('form').action = '/index.html' + (other ? '?u=1' : '');
+    $('u0').setAttribute('aria-pressed', !other);
+    $('u1').setAttribute('aria-pressed', other);
+  }
+  function focus() { (other ? user : $('password')).focus(); }
+  $('u0').onclick = function () { pick(false); focus(); };
+  $('u1').onclick = function () { pick(true); focus(); };
+  pick(other);
+
+  function tick() {
+    var d = new Date();
+    $('time').textContent = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    $('date').textContent = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  // After a failed login go straight to the form, as Windows does.
+  if ($('error')) { users.classList.add('on'); focus(); return; }
+  tick(); setInterval(tick, 1000);
+  lock.classList.add('on'); login.classList.add('hidden'); wall.classList.remove('blur');
+  function open() {
+    document.removeEventListener('keydown', open);
+    lock.removeEventListener('click', open);
+    lock.classList.add('up'); login.classList.remove('hidden'); wall.classList.add('blur');
+    setTimeout(function () { lock.classList.remove('on'); users.classList.add('on'); focus(); }, 350);
+  }
+  document.addEventListener('keydown', open);
+  lock.addEventListener('click', open);
+})();
+</script>
+</body>
+</html>

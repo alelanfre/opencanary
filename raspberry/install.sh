@@ -92,6 +92,11 @@ trap 'rm -rf "$tmp"' EXIT
 # The fake SSH needs DSA keys, which cryptography will drop in a future release.
 /opt/canary/venv/bin/pip install --no-cache-dir --upgrade "$tmp" 'cryptography<52'
 
+# Fake login page, readable by the service
+rm -rf /opt/canary/skin
+install -d -m 0755 /opt/canary/skin
+install -m 0644 "$HERE"/skin/*.html /opt/canary/skin/
+
 install -d -o root -g canary -m 0750 /etc/opencanaryd
 if [ ! -e "$CONF" ]; then
     install -o root -g canary -m 0640 "$HERE/opencanary.conf" "$CONF"
