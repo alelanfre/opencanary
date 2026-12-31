@@ -65,7 +65,7 @@ def ntlm_challenge(client_flags, name):
     name = name.encode("utf-16-le")
     info = b"".join(struct.pack("<HH", i, len(name)) + name for i in (2, 1, 4, 3))
     info += struct.pack("<HHQHH", 7, 8, _filetime(), 0, 0)
-    flags = client_flags & 0xE2088215 | 0x00820000
+    flags = client_flags & 0xE2188275 | 0x00820000
     return (
         NTLM
         + struct.pack("<IHHI", 2, len(name), len(name), 56)

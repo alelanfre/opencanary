@@ -64,6 +64,7 @@ def parse_events(lines):
     rows = []
     ssh = {}  # one SSH connection logs several events: show them as one row
     shares = {}  # same idea for the fake file share (port 445), kept apart from SSH
+    remote = {}  # and for the fake Remote Desktop (port 3389): [row, already logged in]
     for event in raw:
         kind = event.get("logtype")
         data = event.get("logdata")
@@ -120,6 +121,27 @@ def parse_events(lines):
                     row.update(level="alto", what="Ha provato ad accedere")
                 else:  # empty name: Windows only asked for the list of folders
                     row.update(level="medio", what="Ha chiesto l’elenco delle cartelle senza dare un nome")
+            continue
+
+        if kind in (99002, 99003):
+            key = (event.get("src_host"), event.get("src_port"))
+            state = remote.get(key)
+            if kind == 99002 or state is None or state[1]:  # a second login gets its own row
+                row.update(service="Desktop remoto", level="medio")
+                row["what"] = "Si è collegato a Desktop remoto, senza provare ad accedere"
+                row["user"] = text("USERNAME") or None
+                rows.append(row)
+                state = remote[key] = [row, False]
+            row = state[0]
+            if kind == 99003:
+                row["time"] = when  # an access attempt is news even on a known connection
+                row["device"] = text("WORKSTATION") or row["device"]
+                row["user"] = text("USERNAME") or None
+                state[1] = True
+                if row["user"]:
+                    row.update(level="alto", what="Ha provato ad accedere")
+                else:  # empty name: the client asked to enter without naming anyone
+                    row.update(level="medio", what="Ha chiesto di entrare senza dare un nome")
             continue
 
         row["client"] = text("USERAGENT")

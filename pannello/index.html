@@ -207,6 +207,7 @@ const ADVICE = {
   basso: 'Ha aperto la finta schermata di Windows nel browser, senza provare ad accedere. Può essere semplice curiosità.',
 };
 const ADVICE_SHARE = 'Un computer ha provato a entrare nella finta condivisione file. Windows può inviare da solo il nome di chi lo usa appena si apre questo indirizzo, quindi controlla prima se è un dispositivo di casa. La password non è leggibile.';
+const ADVICE_RDP = 'Qualcuno ha inserito un nome utente e una password per entrare in Desktop remoto. La password viaggia protetta e non è leggibile.';
 function details(e) {
   const dl = el('dl');
   const add = (k, v, mono) => { if (v != null) dl.append(el('dt', '', k), el('dd', mono ? 'mono' : '', v || '(vuoto)')); };
@@ -221,7 +222,8 @@ function details(e) {
     if (!showPw) dd.append(' ', button('text btn', ev => { ev.stopPropagation(); dd.textContent = e.password || '(vuota)'; }, 'Mostra'));
   }
   add('Programma usato', e.client);
-  show(el('h2', '', e.what), dl, el('h3', '', 'Cosa significa'), el('p', '', e.service === 'Condivisione file' && e.level === 'alto' ? ADVICE_SHARE : ADVICE[e.level]),
+  show(el('h2', '', e.what), dl, el('h3', '', 'Cosa significa'), el('p', '', e.service === 'Condivisione file' && e.level === 'alto' ? ADVICE_SHARE
+    : e.service === 'Desktop remoto' && e.level === 'alto' ? ADVICE_RDP : ADVICE[e.level]),
     el('h3', '', 'Cosa fare'),
     el('p', '', mine(e) ? 'Viene da questo PC. Se stavi facendo una prova va tutto bene; altrimenti fai una scansione antivirus.'
       : 'Cerca ' + (e.source || 'l’indirizzo') + ' nell’elenco dei dispositivi del router. Se lo riconosci, controlla quel dispositivo; se non lo riconosci, bloccalo e cambia la password del Wi-Fi.'),

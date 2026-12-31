@@ -5,7 +5,7 @@
 Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 bit, come l'Arduino UNO Q) in un **finto PC con Windows 11**. Serve a far uscire allo scoperto chi curioseggia nella rete. Risponde su queste porte:
 
 - 80: schermata di accesso in stile Windows (`raspberry/skin/`)
-- 3389: Desktop remoto (registra il nome utente provato)
+- 3389: Desktop remoto (`raspberry/winsmb/winrdp.py`). Risponde come Windows 11, chiede l'accesso protetto (NLA) e rifiuta sempre. Registra chi si collega e il nome utente provato
 - 22: SSH
 - 445: condivisione file di Windows (`raspberry/winsmb/`). Risponde come Windows 11, chiede utente e password e rifiuta sempre
 - 135, 139: altre porte tipiche di Windows. Registrano solo chi si collega, senza imitare il servizio
@@ -111,11 +111,15 @@ Tipi di evento (`logtype`):
 - 4000: nuova connessione SSH
 - 4001: programma SSH usato da chi si collega
 - 4002: login SSH
-- 14001: tentativo di Desktop remoto
+- 14001: tentativo di Desktop remoto (solo negli eventi piu' vecchi)
 - 18001: collegamento alle porte 135 o 139 (e 445, negli eventi piu' vecchi)
 - 99000: collegamento alla condivisione file
 - 99001: tentativo di accesso alla condivisione file (utente, dominio e nome del computer; la password non viene registrata)
+- 99002: collegamento al Desktop remoto (`USERNAME`: il nome utente inviato dal client, se c'e'; altrimenti vuoto)
+- 99003: tentativo di accesso al Desktop remoto (`DOMAIN`, `USERNAME` e `WORKSTATION`; la password non viene registrata)
 - 1001: messaggi interni del programma
+
+Per il Desktop remoto, `src_host` e `src_port` collegano il collegamento (99002) al tentativo di accesso (99003).
 
 ## Travestimento in rete (opzionale)
 
@@ -176,7 +180,8 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 - Il rilevamento delle scansioni di porte (portscan) e' spento. Richiede privilegi di root, iptables-legacy e i log del kernel su file, che non sono compatibili con questo servizio senza privilegi.
 - L'indirizzo MAC (l'identificativo della scheda di rete) rivela il produttore. Sull'UNO Q e' Liteon, comune anche nei portatili; su un Raspberry e' riconoscibile.
 - Un vero Windows 11 non mostra la schermata di accesso in una pagina web: e' un'esca comoda, non una copia fedele.
-- Desktop remoto si ferma ai primi messaggi. La condivisione file arriva fino al rifiuto della password, ma non mostra mai cartelle. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
+- Desktop remoto e condivisione file arrivano fino al rifiuto della password, ma non vanno oltre. La password non viene registrata: viaggia gia' protetta, e il registro contiene solo utente, dominio e nome del computer. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
+- Il certificato del Desktop remoto sta in `/var/lib/canary/rdp.pem` ed e' creato al primo avvio, con il nome del finto PC. Non e' firmato da nessuna autorita': un client che avvisa del certificato non conosciuto e' normale.
 - Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni. Windows puo' anche inviare da solo il nome di chi lo usa.
 
 ## Disinstallare
@@ -211,5 +216,7 @@ git pull upstream master
 ```
 
 Poi cancella la vecchia copia sul Raspberry (`rm -rf ~/canary`, altrimenti la nuova finisce dentro la vecchia), ricopia la cartella come al passo 2 e rilancia `sudo bash raspberry/install.sh`. Configurazione e registro non vengono toccati: per usare anche la nuova configurazione del progetto, cancella prima `/etc/opencanaryd/opencanary.conf`.
+
+Attenzione: se tieni la vecchia configurazione, nel file ci sono ancora `rdp.enabled` e `rdp.port`, e il Desktop remoto nuovo non viene attivato. Sostituisci quelle due righe con `"winrdp.enabled": true` e `"winrdp.port": 3389` prima di riavviare.
 
 Il nostro codice sta nelle cartelle `raspberry/` (la scheda) e `pannello/` (la pagina per leggere gli eventi dal PC).

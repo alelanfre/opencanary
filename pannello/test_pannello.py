@@ -63,6 +63,58 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(sorted(r["user"] for r in rows), ["a", "b"])
         self.assertEqual([r["level"] for r in rows], ["alto", "alto"])
 
+    def test_rdp_connection_alone_is_medio(self):
+        rows = parse_events([line(99002, 1, 3389, USERNAME="ale")])
+        self.assertEqual(
+            (rows[0]["service"], rows[0]["level"], rows[0]["user"]),
+            ("Desktop remoto", "medio", "ale"),
+        )
+        self.assertEqual(rows[0]["what"], "Si è collegato a Desktop remoto, senza provare ad accedere")
+        self.assertIsNone(parse_events([line(99002, 1, 3389, USERNAME="")])[0]["user"])
+
+    def test_rdp_login_joins_its_connection(self):
+        rows = parse_events(
+            [line(99002, 1, 3389), line(99003, 2, 3389, USERNAME="ale", DOMAIN="", WORKSTATION="PC-CASA")]
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            (rows[0]["level"], rows[0]["what"], rows[0]["user"], rows[0]["device"]),
+            ("alto", "Ha provato ad accedere", "ale", "PC-CASA"),
+        )
+        self.assertEqual(rows[0]["time"][17:19], "02")
+
+    def test_two_rdp_logins_on_one_connection_are_two_rows(self):
+        rows = parse_events(
+            [line(99002, 1, 3389), line(99003, 2, 3389, USERNAME="a", WORKSTATION=""),
+             line(99003, 3, 3389, USERNAME="b", WORKSTATION="")]
+        )
+        self.assertEqual(sorted(r["user"] for r in rows), ["a", "b"])
+        self.assertEqual([r["level"] for r in rows], ["alto", "alto"])
+
+    def test_anonymous_rdp_login_stays_medio(self):
+        rows = parse_events([line(99002, 1, 3389), line(99003, 2, 3389, USERNAME="", WORKSTATION="PC")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            (rows[0]["level"], rows[0]["what"], rows[0]["user"]),
+            ("medio", "Ha chiesto di entrare senza dare un nome", None),
+        )
+        self.assertEqual(rows[0]["device"], "PC")
+
+    def test_login_without_connection_row_still_shows(self):
+        rows = parse_events([line(99003, 1, 3389, USERNAME="x")])
+        self.assertEqual((len(rows), rows[0]["level"], rows[0]["service"]), (1, "alto", "Desktop remoto"))
+
+    def test_rdp_and_share_on_same_port_pair_stay_apart(self):
+        rows = parse_events([line(99000, 1, 445), line(99002, 2, 3389)])
+        self.assertEqual(sorted(r["service"] for r in rows), ["Condivisione file", "Desktop remoto"])
+
+    def test_old_14001_rows_still_work(self):
+        rows = parse_events([line(14001, 1, 3389, USERNAME="ale")])
+        self.assertEqual(
+            (rows[0]["service"], rows[0]["level"], rows[0]["user"]),
+            ("Desktop remoto", "alto", "ale"),
+        )
+
     def test_odd_lines_do_not_break_the_page(self):
         rows = parse_events(
             ["", "{cut", "[]", line(1001, 1), line(14001, 2, 3389, USERNAME=None),

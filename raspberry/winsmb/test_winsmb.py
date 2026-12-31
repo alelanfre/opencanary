@@ -59,6 +59,15 @@ class WinSMBTest(unittest.TestCase):
         self.seen = []
         self.session = winsmb.Session("DESKTOP-TEST", self.seen.append)
 
+    def test_challenge_flags_match_a_real_windows_11(self):
+        for client, server in (
+            (0xE2088297, 0xE28A8215),
+            (0xE20882B7, 0xE28A8235),
+            (0xFFFFFFFF, 0xE29A8275),
+        ):
+            answer = winsmb.ntlm_challenge(client, "X")
+            self.assertEqual(struct.unpack_from("<I", answer, 20)[0], server)
+
     def test_login_is_recorded_and_refused(self):
         answer = self.session.reply(negotiate(0x202, 0x311))
         self.assertEqual(struct.unpack_from("<H", answer, 68)[0], 0x311)

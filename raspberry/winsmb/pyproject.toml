@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 
 [project.entry-points."canary.usermodule"]
 winsmb = "winsmb_module:CanaryWinSMB"
+winrdp = "winrdp_module:CanaryWinRDP"
 
 [tool.setuptools]
-py-modules = ["winsmb", "winsmb_module"]
+py-modules = ["winsmb", "winsmb_module", "winrdp", "winrdp_module", "winrdp_cert"]
