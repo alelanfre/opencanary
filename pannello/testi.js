@@ -151,6 +151,14 @@ const GUIDE = {
       'Prova un’altra porta USB del PC.'
     ]
   },
+  'no-wifi': {
+    title: 'La scheda non risponde via Wi-Fi',
+    steps: [
+      'Controlla che la scheda sia accesa e aspetta circa un minuto.',
+      'Controlla che questo PC usi lo stesso Wi-Fi della scheda.',
+      'Se non basta, collegala al PC con il cavo USB: gli eventi tornano e il pannello impara il nuovo indirizzo.'
+    ]
+  },
   'unauthorized': {
     title: 'Il PC non è ancora autorizzato dalla scheda',
     steps: [

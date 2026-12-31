@@ -1,9 +1,11 @@
-"""Local dashboard for the canary honeypot: reads its log over USB (adb).
+"""Local dashboard for the canary honeypot: reads its log over USB (adb),
+or over Wi-Fi after pannello/wifi.py has prepared it.
 
 Usage: python pannello/pannello.py   ->  http://localhost:8765
 Standard library only. Listens on this PC only.
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -27,6 +29,10 @@ GROUP_SECONDS = 120  # repeated events this close together form one group
 ALERT_COUNT, ALERT_SECONDS = 10, 300  # ten alerts this close: automatic
 SCAN_SERVICES, SCAN_SECONDS = 4, 60  # four services this close: a scan
 CACHE_SECONDS = 3
+# Written by wifi.py: key, identity and address of the board. Never in the project folder.
+WIFI_DIR = Path.home() / ".ssh" / "canary-lettura"
+WIFI_ALIAS, WIFI_USER, WIFI_PORT = "canary-lettura", "canary-lettura", 49670
+SSH = str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/OpenSSH/ssh.exe")
 # The only files the page may ask for.
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -276,7 +282,7 @@ def own_address(board_ip):
         return None
 
 
-def run_adb(*command):
+def run_command(*command):
     try:
         run = subprocess.run(
             command,
@@ -305,14 +311,14 @@ def usb_problem(output):
     return "disconnected"
 
 
-def read_board():
+def read_usb():
     adb = find_adb()
     if adb is None:
         return {"state": "no-adb", "events": []}
-    listing = run_adb(adb, "devices")
+    listing = run_command(adb, "devices")
     result = parse_output("")
     for serial in parse_devices(listing):
-        result = parse_output(run_adb(adb, "-s", serial, "shell", REMOTE))
+        result = parse_output(run_command(adb, "-s", serial, "shell", REMOTE))
         if result["state"] != "disconnected":
             result.update(adb=adb, serial=serial)
             break
@@ -320,6 +326,57 @@ def read_board():
         result["state"] = usb_problem(listing)
     result["pc"] = own_address(result["ip"]) if result["ip"] else None
     return result
+
+
+def wifi_address():
+    """Address of the board saved by wifi.py, or None if Wi-Fi reading is not set up."""
+    try:
+        return str(ipaddress.IPv4Address((WIFI_DIR / "indirizzo").read_text("ascii").strip()))
+    except (OSError, ValueError):
+        return None
+
+
+def save_wifi(ip):
+    try:
+        (WIFI_DIR / "indirizzo").write_text(str(ipaddress.IPv4Address(ip)), "ascii")
+    except (OSError, ValueError):
+        pass  # the old address stays
+
+
+def read_wifi():
+    ip = wifi_address()
+    options = {
+        "BatchMode": "yes",
+        "IdentitiesOnly": "yes",
+        "StrictHostKeyChecking": "yes",
+        "HostKeyAlias": WIFI_ALIAS,
+        "UserKnownHostsFile": f'"{(WIFI_DIR / "known_hosts").as_posix()}"',
+        "ConnectTimeout": "5",
+        "Compression": "yes",
+    }
+    command = [SSH, "-F", "none", "-T", "-i", str(WIFI_DIR / "chiave"), "-p", str(WIFI_PORT)]
+    for name, value in options.items():
+        command += ["-o", f"{name}={value}"]
+    result = parse_output(run_command(*command, f"{WIFI_USER}@{ip}"))
+    if result["state"] != "ok":
+        # The page can only offer to authorize over USB.
+        return {"state": "no-wifi", "events": []}
+    result.update(pc=own_address(ip), via="wifi")
+    return result
+
+
+def read_board():
+    """The cable first, then Wi-Fi if it was set up."""
+    result = read_usb()
+    saved = wifi_address()
+    if result["state"] == "ok":
+        result["via"] = "usb"
+        if saved and result["ip"] and result["ip"] != saved:
+            save_wifi(result["ip"])  # the router gave the board another address
+        return result
+    if saved is None or result["state"] == "denied":
+        return result
+    return read_wifi()
 
 
 class Board:

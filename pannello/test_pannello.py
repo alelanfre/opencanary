@@ -1,12 +1,15 @@
 import http.client
 import json
+import tempfile
 import threading
 import unittest
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import demo
+import pannello
 from pannello import (
     Handler,
     Server,
@@ -259,11 +262,55 @@ class AnalyseTest(unittest.TestCase):
         self.assertTrue(all(r["group"] for r in rows))
 
 
+class WifiTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = mock.patch.object(pannello, "WIFI_DIR", Path(temp.name))
+        folder.start()
+        self.addCleanup(folder.stop)
+
+    def read(self, usb, wifi=""):
+        """read_board() with a fake cable and a fake ssh answer."""
+        with (mock.patch.object(pannello, "read_usb", return_value=usb),
+              mock.patch.object(pannello, "run_command", return_value=wifi) as ssh):
+            return pannello.read_board(), ssh
+
+    def test_cable_wins_and_updates_the_address(self):
+        pannello.save_wifi("192.168.1.30")
+        result, ssh = self.read({"state": "ok", "ip": "192.168.1.31", "events": []})
+        self.assertEqual(result["via"], "usb")
+        self.assertEqual(pannello.wifi_address(), "192.168.1.31")
+        ssh.assert_not_called()
+
+    def test_without_setup_the_cable_problem_is_shown(self):
+        result, ssh = self.read({"state": "no-adb", "events": []})
+        self.assertEqual(result["state"], "no-adb")
+        ssh.assert_not_called()
+        self.read({"state": "ok", "ip": "192.168.1.31", "events": []})
+        self.assertIsNone(pannello.wifi_address())  # a cable reading does not set it up
+
+    def test_wifi_answers_when_the_cable_is_missing(self):
+        pannello.save_wifi("192.168.1.30")
+        answer = "@@service active\n@@ip 192.168.1.30\n@@router 192.168.1.1\n@@log\n"
+        result, ssh = self.read({"state": "disconnected", "events": []}, answer)
+        self.assertEqual((result["state"], result["via"]), ("ok", "wifi"))
+        self.assertIn("StrictHostKeyChecking=yes", ssh.call_args.args)
+        self.assertEqual(ssh.call_args.args[-1], "canary-lettura@192.168.1.30")
+        for bad in ("", "@@service active\n@@denied\n"):
+            self.assertEqual(self.read({"state": "no-adb", "events": []}, bad)[0]["state"], "no-wifi")
+
+    def test_a_damaged_address_is_ignored(self):
+        (pannello.WIFI_DIR / "indirizzo").write_text("-oProxyCommand=calc", "ascii")
+        self.assertIsNone(pannello.wifi_address())
+
+
 class DemoTest(unittest.TestCase):
     def test_every_scene_parses_to_its_state(self):
         expected = {"tranquillo": "ok", "router": "ok", "attacco": "ok", "molti": "ok",
                     "settimane": "ok", "vuoto": "ok", "scollegata": "disconnected",
-                    "autorizzazione": "denied", "usb": "disconnected", "senza-adb": "disconnected"}
+                    "autorizzazione": "denied", "usb": "disconnected", "senza-adb": "disconnected",
+                    "senza-wifi": "disconnected"}
         self.assertEqual(set(expected), set(demo.SCENES))
         now = datetime.now(timezone.utc)
         for name, state in expected.items():
@@ -274,6 +321,7 @@ class DemoTest(unittest.TestCase):
 
     def test_demo_states_are_applied_to_the_answer(self):
         expected = {"usb": ("unauthorized", None), "senza-adb": ("no-adb", None),
+                    "senza-wifi": ("no-wifi", None),
                     "autorizzazione": ("denied", "DEMO")}
         for name, (state, serial) in expected.items():
             with self.subTest(scene=name):

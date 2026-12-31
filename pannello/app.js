@@ -826,7 +826,7 @@ async function load() {
   load.busy = true; clearTimeout(load.timer);
   try {
     let next;
-    try { next = await (await fetch('/api/eventi' + location.search, { signal: AbortSignal.timeout(45000) })).json(); }
+    try { next = await (await fetch('/api/eventi' + location.search, { signal: AbortSignal.timeout(60000) })).json(); }
     catch (e) { next = { state: e.name === 'TimeoutError' ? 'disconnected' : 'stopped' }; }
     receive(next);
   } finally {

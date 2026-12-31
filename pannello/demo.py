@@ -179,8 +179,9 @@ SCENES = {
     "autorizzazione": autorizzazione,
     "usb": usb,
     "senza-adb": senza_adb,
+    "senza-wifi": senza_adb,
 }
-STATES = {"usb": "unauthorized", "senza-adb": "no-adb"}  # states the scene cannot show by itself
+STATES = {"usb": "unauthorized", "senza-adb": "no-adb", "senza-wifi": "no-wifi"}  # states the scene cannot show by itself
 
 
 def output(scene, now):

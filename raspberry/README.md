@@ -183,6 +183,8 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 ## Disinstallare
 
+Se hai preparato la lettura via Wi-Fi, prima toglila con `sudo bash raspberry/accesso-wifi.sh --undo`.
+
 Se hai usato il travestimento, prima annullalo con `sudo bash raspberry/travestimento.sh --undo`.
 
 Esegui questi comandi sul Raspberry:

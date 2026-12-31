@@ -6,6 +6,12 @@
   3. Rinominalo con il nome del finto PC, scritto sulla scheda nel file `/etc/opencanaryd/name`. Se non si puo' rinominare, eliminalo dall'elenco.
   4. Controlla con `nslookup 192.168.1.21`: non deve piu' comparire `eyde`.
 
+- [ ] **Provare la scheda staccata dal PC (domani, 1 gennaio 2027).** La lettura via Wi-Fi e' attiva e funziona con il cavo ancora collegato.
+  1. Stacca la scheda dal PC e collegala a un alimentatore USB-C da 5 V e 3 A, dove prende bene il Wi-Fi.
+  2. Aspetta un paio di minuti.
+  3. Apri il pannello con `pannello/avvia.cmd` e tocca lo stato in alto: alla voce Collegamento deve comparire "Wi-Fi".
+  4. Se non torna, ricollega il cavo al PC: gli eventi si leggono di nuovo da li'.
+
 Non scrivere qui il nome del finto PC: il progetto su GitHub e' pubblico.
 
 ## Pannello: 100 miglioramenti

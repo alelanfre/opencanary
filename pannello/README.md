@@ -6,7 +6,7 @@ Fa parte di un fork non ufficiale di [OpenCanary](https://github.com/thinkst/ope
 
 ## Aprirlo
 
-1. Collega la scheda al PC con il cavo USB.
+1. Collega la scheda al PC con il cavo USB, oppure prepara la [lettura via Wi-Fi](#leggere-via-wi-fi).
 2. Fai doppio clic su `avvia.cmd`: il browser si apre su <http://localhost:8765>.
 3. Per chiuderlo, chiudi la finestra nera.
 
@@ -34,9 +34,28 @@ Gli eventi di questo PC non fanno scattare l'allarme, perché di solito sono pro
 
 La prima volta la pagina chiede un'autorizzazione e mostra il comando da lanciare: permette all'utente `arduino` della scheda di leggere il registro senza password.
 
+## Leggere via Wi-Fi
+
+Così la scheda può stare lontana dal PC, con un suo alimentatore. Si prepara una volta sola:
+
+1. Collega la scheda con il cavo USB. PC e scheda devono usare lo stesso Wi-Fi.
+2. Fai doppio clic su `collega-wifi.cmd` e scrivi la password della scheda quando la chiede.
+3. Chiudi e riapri il pannello. Ora puoi staccare il cavo.
+
+Come è protetto:
+
+- Il PC ottiene una chiave che serve solo a leggere il registro: non apre un terminale e non esegue altri comandi.
+- La scheda risponde solo al tuo PC. Per gli altri dispositivi quella porta sembra chiusa, come le vicine.
+- Chi copia l'indirizzo della scheda di rete del tuo PC può accorgersi della porta, ma senza la chiave non entra.
+- La chiave sta in `.ssh\canary-lettura` nella tua cartella utente: non copiarla altrove.
+
+Se il router dà alla scheda un altro indirizzo, collegala una volta con il cavo mentre il pannello è aperto: lo impara da solo. Se cambi PC, o passi dal Wi-Fi al cavo di rete, rilancia `collega-wifi.cmd`.
+
+Per togliere tutto, collega il cavo e lancia `python wifi.py --undo`.
+
 ## Cosa serve
 
-Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti Android). Nessun'altra installazione.
+Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti Android). Per il Wi-Fi anche il Client OpenSSH, già presente in Windows 11. Nessun'altra installazione.
 
 ## Da sapere
 
@@ -44,10 +63,10 @@ Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti An
 - Nomi, tipi, note, spunte e nomi utente tuoi restano in questo browser: se cancelli i dati di navigazione si perdono. Dalle impostazioni puoi salvarli in un file e ripristinarli.
 - Le password provate sono nascoste finché non premi l'icona dell'occhio. Si coprono da sole dopo 5 minuti o quando cambi finestra. Se sono visibili quando esporti, finiscono anche nel file.
 - Mostra gli ultimi 5000 eventi di ogni file del registro.
-- Finché è aperto tiene occupata la scheda: chiudilo prima di scollegarla.
+- Con il cavo USB collegato, finché è aperto tiene occupata la scheda: chiudilo prima di scollegarla.
 
 ## Dimostrazione
 
-`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`.
+`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`, `senza-wifi`.
 
 Test: `python -m unittest` dentro questa cartella.

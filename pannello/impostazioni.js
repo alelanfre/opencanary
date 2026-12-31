@@ -69,6 +69,7 @@ function statusView() {
   read.id = 'lastread';
   field(dl, 'Scheda', load.ok ? 'Collegata' : 'Non collegata');
   field(dl, 'Honeypot', !load.ok ? 'Non lo so finché la scheda non risponde' : data.service === 'active' ? 'Attivo' : 'Spento');
+  if (load.ok && data.via) field(dl, 'Collegamento', data.via === 'wifi' ? 'Wi-Fi' : 'Cavo USB');
   field(dl, 'Ultima lettura riuscita', read);
   field(dl, 'Eventi nel registro', String(data.events.length));
   if (first) field(dl, 'Primo evento', timeEl(first.time), { tech: exact(first.time) });
