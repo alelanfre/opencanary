@@ -17,7 +17,8 @@ La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 - **rosso**: qualcuno ha provato ad accedere, anche se è un dispositivo che conosci.
 
 - **Dispositivi**: chi si è collegato e cosa ha fatto. Puoi dare un nome a quelli che riconosci e segnarli con **Lo conosco**. Le etichette dicono quanto è grave.
-- **Cronologia**: tutti gli eventi in ordine di tempo, con i filtri e una linea che separa le novità dall'ultima visita.
+- **Cronologia**: tutti gli eventi in ordine di tempo, con una linea che separa le novità dall'ultima visita. Puoi cercare e filtrare per periodo, dispositivo, gravità e servizio; **Esporta per Excel** salva solo gli eventi filtrati.
+- **Riepilogo**: quattro numeri, gli ultimi 14 giorni, i servizi più toccati e le ore in cui succede. Le prove di questo PC non sono contate. Tocca una barra o una casella per vedere quegli eventi. Si può stampare.
 - Gli eventi uguali e vicini stanno in una riga sola ("40 tentativi in 2 minuti"): toccala per vederli tutti.
 - Tocca un evento per leggere cosa significa e cosa fare, con i passi da spuntare. Su schermi grandi i dettagli si aprono a lato; le frecce passano all'evento prima o dopo, Esc chiude.
 - **Scheda del dispositivo**: primo e ultimo contatto, servizi toccati, nomi e password più provati. Qui scegli nome e tipo, scrivi una nota e copi un riassunto da inviare (senza password).
@@ -25,6 +26,9 @@ La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 - **Parole tecniche**: un breve glossario, che si apre anche dalle parole sottolineate a puntini.
 - **Ho controllato**: segna come visti i dispositivi di cui parla il riquadro in alto, o quello della scheda aperta. Con **Annulla** torni indietro.
 - **Campanella**: un avviso di Windows quando succede qualcosa, finché la pagina resta aperta.
+- **Impostazioni** (icona con i cursori in alto): tema, righe comode o compatte, quando avvisare, suono, prova dell'avviso, dispositivi conosciuti, copia di sicurezza.
+- Tocca lo stato in alto per sapere se la scheda è collegata e quando è stata letta l'ultima volta. Se si scollega, restano visibili gli ultimi dati con i passi per ricollegarla.
+- Il tasto Indietro del browser chiude i dettagli e annulla i filtri. Premi `?` per le scorciatoie da tastiera.
 
 Gli eventi di questo PC non fanno scattare l'allarme, perché di solito sono prove tue: stanno in fondo, sotto "Le tue prove", e puoi nasconderli.
 
@@ -37,13 +41,13 @@ Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti An
 ## Da sapere
 
 - Risponde solo su questo PC, non agli altri dispositivi della rete. Legge soltanto: non cambia nulla sulla scheda.
-- Nomi, tipi, note, spunte e nomi utente tuoi restano in questo browser: se cancelli i dati di navigazione si perdono.
-- Le password provate sono nascoste finché non premi l'icona dell'occhio.
+- Nomi, tipi, note, spunte e nomi utente tuoi restano in questo browser: se cancelli i dati di navigazione si perdono. Dalle impostazioni puoi salvarli in un file e ripristinarli.
+- Le password provate sono nascoste finché non premi l'icona dell'occhio. Si coprono da sole dopo 5 minuti o quando cambi finestra. Se sono visibili quando esporti, finiscono anche nel file.
 - Mostra gli ultimi 5000 eventi di ogni file del registro.
 - Finché è aperto tiene occupata la scheda: chiudilo prima di scollegarla.
 
 ## Dimostrazione
 
-`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `vuoto`, `scollegata`.
+`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`.
 
 Test: `python -m unittest` dentro questa cartella.

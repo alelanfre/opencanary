@@ -117,6 +117,37 @@ def molti(now):
     return board(lines)
 
 
+def settimane(now):
+    # About 200 events over 20 days: empty days, one busy day, more in the evening.
+    rng = random.Random(7)
+    devices = [f"192.168.1.{n}" for n in (20, 33, 50, 60, 73, 88, 101)]
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    now_of_day = int((now - midnight).total_seconds())
+    lines = []
+    for days_ago in range(1, 21):
+        if days_ago in (5, 9, 16):
+            continue  # empty days
+        count = rng.randint(6, 12) + (50 if days_ago == 12 else 0)  # the busy day
+        for _ in range(count):
+            if rng.random() < 0.6:
+                clock = rng.randint(18 * 3600, 23 * 3600 + 3599)  # evening
+            else:
+                clock = rng.randint(8 * 3600, 17 * 3600 + 3599)
+            ago = now_of_day + days_ago * 86400 - clock
+            src = rng.choice(devices)
+            roll = rng.random()
+            if roll < 0.5:
+                lines.append(event(now, ago, 18001, src, rng.choice([21, 22, 80, 135, 139, 445, 3389])))
+            elif roll < 0.8:
+                lines.append(event(now, ago, 3001, src, 80,
+                                   USERNAME=rng.choice(["admin", "utente", "ospite"]),
+                                   PASSWORD=rng.choice(["123456", "password", ""])))
+            else:
+                lines.append(event(now, ago, 99001, src, 445,
+                                   USERNAME=rng.choice(["admin", "utente"]), DOMAIN="", WORKSTATION="PC-DEMO"))
+    return board(lines)
+
+
 def vuoto(now):
     return board([])
 
@@ -125,14 +156,31 @@ def scollegata(now):
     return ""
 
 
+def autorizzazione(now):
+    return f"@@service active\n@@ip {BOARD}\n@@router {ROUTER}\n@@denied\n"
+
+
+def usb(now):
+    return ""  # the board did not answer: the state comes from STATES
+
+
+def senza_adb(now):
+    return ""  # no adb program: the state comes from STATES
+
+
 SCENES = {
     "tranquillo": tranquillo,
     "router": router,
     "attacco": attacco,
     "molti": molti,
+    "settimane": settimane,
     "vuoto": vuoto,
     "scollegata": scollegata,
+    "autorizzazione": autorizzazione,
+    "usb": usb,
+    "senza-adb": senza_adb,
 }
+STATES = {"usb": "unauthorized", "senza-adb": "no-adb"}  # states the scene cannot show by itself
 
 
 def output(scene, now):

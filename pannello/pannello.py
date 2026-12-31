@@ -33,6 +33,8 @@ FILES = {
     "/stile.css": ("stile.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/testi.js": ("testi.js", "text/javascript; charset=utf-8"),
+    "/grafici.js": ("grafici.js", "text/javascript; charset=utf-8"),
+    "/impostazioni.js": ("impostazioni.js", "text/javascript; charset=utf-8"),
 }
 
 # `tail` caps what we transfer; rotated files come first or last, we sort later.
@@ -294,16 +296,28 @@ def parse_devices(output):
     return re.findall(r"^([A-Za-z0-9][A-Za-z0-9._:-]*)\s+device\s*$", output, re.M)
 
 
+def usb_problem(output):
+    """Why no board answered: 'unauthorized' if a device still waits for this PC."""
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1] == "unauthorized":
+            return "unauthorized"
+    return "disconnected"
+
+
 def read_board():
     adb = find_adb()
     if adb is None:
         return {"state": "no-adb", "events": []}
+    listing = run_adb(adb, "devices")
     result = parse_output("")
-    for serial in parse_devices(run_adb(adb, "devices")):
+    for serial in parse_devices(listing):
         result = parse_output(run_adb(adb, "-s", serial, "shell", REMOTE))
         if result["state"] != "disconnected":
             result.update(adb=adb, serial=serial)
             break
+    if result["state"] == "disconnected":
+        result["state"] = usb_problem(listing)
     result["pc"] = own_address(result["ip"]) if result["ip"] else None
     return result
 
@@ -337,6 +351,9 @@ def demo_body(scene):
     with DEMO_LOCK:
         if scene not in DEMO_BODIES:
             result = parse_output(demo.output(scene, datetime.now(timezone.utc)))
+            result["state"] = demo.STATES.get(scene, result["state"])
+            if result["state"] == "denied":
+                result.update(adb="adb", serial="DEMO")  # the page builds the command from these
             result["demo"] = True
             result["pc"] = "192.168.1.50" if result["state"] == "ok" else None
             DEMO_BODIES[scene] = json.dumps(result).encode()

@@ -2,11 +2,21 @@ import http.client
 import json
 import threading
 import unittest
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import demo
-from pannello import Handler, Server, analyse, parse_devices, parse_events, parse_output
+from pannello import (
+    Handler,
+    Server,
+    analyse,
+    demo_body,
+    parse_devices,
+    parse_events,
+    parse_output,
+    usb_problem,
+)
 
 BASE = datetime(2026, 12, 30, 21, 0, 0)
 
@@ -148,6 +158,14 @@ class PanelTest(unittest.TestCase):
         output = "List of devices attached\nboard1\tdevice\nphone\tunauthorized\n\n"
         self.assertEqual(parse_devices(output), ["board1"])
 
+    def test_usb_problem(self):
+        self.assertEqual(usb_problem("List of devices attached\nSER1\tunauthorized\n\n"), "unauthorized")
+        self.assertEqual(usb_problem("  SER1   unauthorized  \n"), "unauthorized")
+        self.assertEqual(usb_problem("List of devices attached\n\n"), "disconnected")
+        self.assertEqual(usb_problem("List of devices attached\nPHONE\tdevice\n"), "disconnected")
+        self.assertEqual(usb_problem("SER1\toffline\n"), "disconnected")
+        self.assertEqual(usb_problem(""), "disconnected")
+
     def test_hostile_serials_are_refused(self):
         for serial in ("x;calc;#", "$(calc)", "a|b", "a'b", "-e"):
             self.assertEqual(parse_devices(f"{serial}\tdevice\n"), [])
@@ -244,7 +262,8 @@ class AnalyseTest(unittest.TestCase):
 class DemoTest(unittest.TestCase):
     def test_every_scene_parses_to_its_state(self):
         expected = {"tranquillo": "ok", "router": "ok", "attacco": "ok", "molti": "ok",
-                    "vuoto": "ok", "scollegata": "disconnected"}
+                    "settimane": "ok", "vuoto": "ok", "scollegata": "disconnected",
+                    "autorizzazione": "denied", "usb": "disconnected", "senza-adb": "disconnected"}
         self.assertEqual(set(expected), set(demo.SCENES))
         now = datetime.now(timezone.utc)
         for name, state in expected.items():
@@ -252,6 +271,24 @@ class DemoTest(unittest.TestCase):
                 self.assertEqual(parse_output(demo.output(name, now))["state"], state)
         self.assertEqual(parse_output(demo.output("router", now))["router"], "192.168.1.1")
         self.assertEqual(len(parse_output(demo.output("molti", now))["events"]), 5000)
+
+    def test_demo_states_are_applied_to_the_answer(self):
+        expected = {"usb": ("unauthorized", None), "senza-adb": ("no-adb", None),
+                    "autorizzazione": ("denied", "DEMO")}
+        for name, (state, serial) in expected.items():
+            with self.subTest(scene=name):
+                result = json.loads(demo_body(name))
+                self.assertEqual(result["state"], state)
+                self.assertEqual(result.get("serial"), serial)
+
+    def test_weeks_scene_spreads_events_over_20_days(self):
+        now = datetime.now(timezone.utc)
+        events = parse_output(demo.output("settimane", now))["events"]
+        self.assertTrue(150 <= len(events) <= 250, len(events))
+        self.assertTrue(all(r["source"].startswith("192.168.1.") for r in events))
+        days = Counter(r["time"][:10] for r in events)
+        self.assertEqual(len(days), 17)  # three empty days
+        self.assertGreaterEqual(max(days.values()), 50)
 
 
 class HttpTest(unittest.TestCase):
@@ -278,6 +315,8 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.get("/stile.css")[:2], (200, "text/css; charset=utf-8"))
         self.assertEqual(self.get("/app.js?x=1")[:2], (200, "text/javascript; charset=utf-8"))
         self.assertEqual(self.get("/testi.js")[:2], (200, "text/javascript; charset=utf-8"))
+        self.assertEqual(self.get("/grafici.js")[:2], (200, "text/javascript; charset=utf-8"))
+        self.assertEqual(self.get("/impostazioni.js")[:2], (200, "text/javascript; charset=utf-8"))
         self.assertEqual(self.get("/pannello.py")[0], 404)
         self.assertEqual(self.get("/../pannello.py")[0], 404)
         self.assertEqual(self.get("/", host=f"evil.example:{self.port}")[0], 403)

@@ -9,29 +9,45 @@
 </head>
 <body>
 <header class="bar" id="bar"><div>
+  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/></svg>
   <h1>Honeypot</h1>
   <span class="demo" id="demo" hidden>Dimostrazione</span>
-  <span id="state" role="status"><i></i><span id="statetext">Mi collego…</span></span>
+  <button id="state" class="tap" type="button" title="Stato della scheda"><i></i><span id="statetext">Mi collego…</span></button>
   <button class="icon tap" id="bell" type="button"></button>
   <button class="icon tap" id="eye" type="button"></button>
+  <button class="icon tap" id="gear" type="button"></button>
 </div></header>
 
 <main>
-  <section class="hero" id="hero" aria-live="polite"></section>
+  <section class="hero" id="hero"></section>
+  <div id="skeleton" aria-hidden="true"><div class="bone"></div><div class="bone"></div><div class="bone"></div></div>
   <div id="content" hidden>
-    <div class="tabs" role="tablist">
-      <button class="tap" role="tab" id="tab-devices" type="button">Dispositivi</button>
-      <button class="tap" role="tab" id="tab-history" type="button">Cronologia</button>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Sezioni">
+      <button class="tap" role="tab" id="tab-devices" aria-controls="view" type="button"></button>
+      <button class="tap" role="tab" id="tab-history" aria-controls="view" type="button"></button>
+      <button class="tap" role="tab" id="tab-summary" aria-controls="view" type="button"></button>
     </div>
+    <div id="find" role="search" hidden>
+      <input type="search" id="q" maxlength="100" placeholder="Cerca nome, indirizzo, utente…" aria-label="Cerca nella cronologia" autocomplete="off" spellcheck="false">
+      <select id="f-period" aria-label="Periodo"></select>
+      <select id="f-ip" aria-label="Dispositivo"></select>
+      <select id="f-level" aria-label="Gravità"></select>
+      <select id="f-service" aria-label="Servizio"></select>
+    </div>
+    <div id="active" class="chips" hidden></div>
     <div id="view" role="tabpanel"></div>
   </div>
 </main>
 
+<button class="tap" id="up" type="button" hidden></button>
 <dialog id="panel" aria-labelledby="ptitle"><div class="pbody" id="pbody"></div></dialog>
 <dialog id="dialog"></dialog>
 <div id="snack" role="status"></div>
+<div id="news" class="sr" role="status"></div>
 
 <script src="/testi.js"></script>
+<script src="/grafici.js"></script>
+<script src="/impostazioni.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

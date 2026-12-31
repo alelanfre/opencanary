@@ -140,3 +140,70 @@ function programName(client) {
   }
   return null;
 }
+
+// Step-by-step help shown when the panel cannot read the honeypot board.
+const GUIDE = {
+  'disconnected': {
+    title: 'La scheda non risponde',
+    steps: [
+      'Collega il cavo USB dati, non solo quello di ricarica.',
+      'Aspetta circa un minuto: la scheda impiega un po’ ad avviarsi.',
+      'Prova un’altra porta USB del PC.'
+    ]
+  },
+  'unauthorized': {
+    title: 'Il PC non è ancora autorizzato dalla scheda',
+    steps: [
+      'Scollega il cavo USB e ricollegalo.',
+      'Se il problema resta, riavvia la scheda.'
+    ]
+  },
+  'no-adb': {
+    title: 'Manca il programma di collegamento',
+    steps: [
+      'Questo programma parla con la scheda via USB, e qui non è installato.',
+      'Installalo con Arduino App Lab.',
+      'Poi riapri il pannello.'
+    ]
+  },
+  'denied': {
+    title: 'Serve autorizzare il pannello una volta sola',
+    steps: [
+      'Apri PowerShell e incolla il comando che compare qui sotto.',
+      'Quando te lo chiede, scrivi la password della scheda.',
+      'Non serve altro: la pagina si aggiorna da sola.'
+    ]
+  },
+  'stopped': {
+    title: 'Il pannello è chiuso',
+    steps: [
+      'Riapri il file avvia.cmd nella cartella pannello.'
+    ]
+  }
+};
+
+// Three welcome steps: [title, text].
+const WELCOME = [
+  ['Cosa fa questa pagina', 'Registra chi bussa a questo PC finto. Verde: niente di cui preoccuparsi. Giallo: uno sconosciuto ha controllato le porte. Rosso: qualcuno ha provato ad accedere.'],
+  ['Dai un nome ai dispositivi', 'Dai un nome a quelli di casa che riconosci e premi «Lo conosco»: se controllano solo le porte, la pagina resta tranquilla.'],
+  ['Se diventa rosso', 'Controlla il dispositivo che compare nell’avviso. Se non lo riconosci, bloccalo dal router e cambia la password del Wi-Fi.']
+];
+
+// Keyboard shortcuts: [key, description].
+const SHORTCUTS = [
+  ['/', 'Cerca nella cronologia'],
+  ['1', 'Vai alla scheda Dispositivi'],
+  ['2', 'Vai alla scheda Cronologia'],
+  ['3', 'Vai alla scheda Riepilogo'],
+  ['← →', 'Evento prima o dopo, nei dettagli'],
+  ['Esc', 'Chiude i dettagli'],
+  ['?', 'Mostra questo elenco']
+];
+
+// Steps to turn notifications back on when the browser has blocked them.
+const UNBLOCK = [
+  'In Chrome o Edge, clicca l’icona a sinistra dell’indirizzo.',
+  'Scegli Notifiche, poi Consenti.',
+  'Ricarica la pagina.',
+  'In Windows vai su Impostazioni, Sistema, Notifiche, e controlla che Non disturbare sia spento.'
+];
