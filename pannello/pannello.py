@@ -14,18 +14,33 @@ import sys
 import threading
 import time
 import webbrowser
+from collections import Counter, deque
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
-PORT = 8765
+DEMO = "--demo" in sys.argv  # fake data from demo.py, never the board
+PORT = 8766 if DEMO else 8765
 HERE = Path(__file__).resolve().parent
+GROUP_SECONDS = 120  # repeated events this close together form one group
+ALERT_COUNT, ALERT_SECONDS = 10, 300  # ten alerts this close: automatic
+SCAN_SERVICES, SCAN_SECONDS = 4, 60  # four services this close: a scan
 CACHE_SECONDS = 3
+# The only files the page may ask for.
+FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/stile.css": ("stile.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/testi.js": ("testi.js", "text/javascript; charset=utf-8"),
+}
 
 # `tail` caps what we transfer; rotated files come first or last, we sort later.
 REMOTE = (
     "[ -d /etc/opencanaryd ] || exit;"  # another device, such as a phone
     "echo @@service $(systemctl is-active canary);"
     "echo @@ip $(ip -4 -o addr show scope global wlan0 | awk '{print $4}' | cut -d/ -f1);"
+    "echo @@router $(ip -4 route show default dev wlan0 | awk 'NR==1{print $3}');"
     "if [ -r /var/log/canary/canary.log ];"
     "then echo @@log; tail -q -n 5000 /var/log/canary/canary.log*;"
     "else echo @@denied; fi"
@@ -73,6 +88,7 @@ def parse_events(lines):
         when = str(event.get("utc_time", ""))[:26].replace(" ", "T") + "Z"
         row = {
             "time": when,
+            "first": when,  # never changes, while a login on this connection moves "time"
             "source": str(event.get("src_host", "")),
             "user": None,
             "password": None,
@@ -159,6 +175,9 @@ def parse_events(lines):
         elif kind == 18001 and port in WINDOWS_PORTS:
             row.update(service=f"Porta {port}", level="medio")
             row["what"] = f"Ha bussato alla porta {port} ({WINDOWS_PORTS[port]})"
+        elif kind == 18001:
+            row.update(service=f"Porta {port}", level="medio")
+            row["what"] = f"Ha bussato alla porta {port}"
         elif kind == 2000:
             row.update(service="FTP", level="alto", what="Ha provato ad accedere")
             row.update(user=text("USERNAME"), password=text("PASSWORD"))
@@ -170,13 +189,70 @@ def parse_events(lines):
     return rows
 
 
+def read_time(text):
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def analyse(rows):
+    """Tag rows (newest first) with their group; return what each source did."""
+    sources = {}
+    open_groups = {}  # (source, service, level, what) -> [time of last event, group]
+    names = {}  # how many groups already use each name
+    alerts = {}  # source -> times of its last alto events
+    scans = {}  # source -> (events of the last 60 s, count per service)
+    ids = Counter()  # how many rows already have this base id
+    for row in reversed(rows):  # oldest first
+        when = read_time(row["time"])
+        source = row["source"]
+        base = f"{row['first']}|{source}|{row['service']}"
+        ids[base] += 1
+        # Same log, same id: the page uses it to find the next or previous event.
+        row["id"] = base if ids[base] == 1 else f"{base}|{ids[base] - 1}"
+        stat = sources.setdefault(source, {"attempts": 0, "automatic": None, "scan": None})
+        if row["level"] == "alto":
+            stat["attempts"] += 1
+        key = (source, row["service"], row["level"], row["what"])
+        last = open_groups.get(key)
+        if when is None or last is None or (when - last[0]).total_seconds() > GROUP_SECONDS:
+            name = f"{source}|{row['service']}|{row['level']}|{row['time']}"
+            count = names.get(name, 0)
+            names[name] = count + 1
+            row["group"] = name if count == 0 else f"{name}|{count}"
+            if when is not None:
+                open_groups[key] = [when, row["group"]]
+        else:
+            last[0] = when
+            row["group"] = last[1]
+        if when is None:
+            continue  # unreadable time: no windows
+        if row["level"] == "alto":
+            recent = alerts.setdefault(source, deque(maxlen=ALERT_COUNT))
+            recent.append(when)
+            if len(recent) == ALERT_COUNT and (when - recent[0]).total_seconds() <= ALERT_SECONDS:
+                stat["automatic"] = row["time"]
+        window, count = scans.setdefault(source, (deque(), Counter()))
+        window.append((when, row["service"]))
+        count[row["service"]] += 1
+        while (when - window[0][0]).total_seconds() > SCAN_SECONDS:
+            service = window.popleft()[1]
+            count[service] -= 1
+            if count[service] == 0:
+                del count[service]
+        if len(count) >= SCAN_SERVICES:
+            stat["scan"] = row["time"]
+    return sources
+
+
 def parse_output(output):
     head, sep, log = output.partition("@@log\n")
-    result = {"service": None, "ip": None, "events": []}
+    result = {"service": None, "ip": None, "router": None, "events": [], "sources": {}}
     for line in head.splitlines():
-        for field in ("service", "ip"):
-            if line.startswith(f"@@{field} "):
-                result[field] = line.split(" ", 1)[1].strip()
+        name, _, value = line.partition(" ")
+        if name in ("@@service", "@@ip", "@@router"):
+            result[name[2:]] = value.strip() or None
     if result["service"] is None:
         result["state"] = "disconnected"
     elif not sep:
@@ -184,6 +260,7 @@ def parse_output(output):
     else:
         result["state"] = "ok"
         result["events"] = parse_events(log.splitlines())
+        result["sources"] = analyse(result["events"])
     return result
 
 
@@ -248,6 +325,22 @@ class Board:
 
 
 BOARD = Board()
+DEMO_BODIES = {}  # one answer per demo scene, so times stay the same on refresh
+DEMO_LOCK = threading.Lock()
+
+
+def demo_body(scene):
+    import demo  # only needed in demo mode
+
+    if scene not in demo.SCENES:
+        scene = "attacco"
+    with DEMO_LOCK:
+        if scene not in DEMO_BODIES:
+            result = parse_output(demo.output(scene, datetime.now(timezone.utc)))
+            result["demo"] = True
+            result["pc"] = "192.168.1.50" if result["state"] == "ok" else None
+            DEMO_BODIES[scene] = json.dumps(result).encode()
+        return DEMO_BODIES[scene]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -256,9 +349,14 @@ class Handler(BaseHTTPRequestHandler):
         # the log through the browser (DNS rebinding).
         if self.headers.get("Host") not in (f"localhost:{PORT}", f"127.0.0.1:{PORT}"):
             return self.send_error(403)
-        if self.path == "/":
-            self.reply((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif self.path == "/api/eventi":
+        url = urlsplit(self.path)
+        if url.path in FILES:
+            name, kind = FILES[url.path]
+            self.reply((HERE / name).read_bytes(), kind)
+        elif url.path == "/api/eventi" and DEMO:
+            scene = parse_qs(url.query).get("scena", [""])[0]
+            self.reply(demo_body(scene), "application/json")
+        elif url.path == "/api/eventi":
             self.reply(BOARD.get(), "application/json")
         else:
             self.send_error(404)
@@ -272,8 +370,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; style-src 'unsafe-inline'; "
-            "script-src 'unsafe-inline'; connect-src 'self'; img-src data:",
+            "default-src 'none'; style-src 'self'; script-src 'self'; "
+            "connect-src 'self'; img-src data:",
         )
         self.end_headers()
         self.wfile.write(body)

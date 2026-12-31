@@ -11,7 +11,7 @@ Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 b
 
 Nessun login riesce mai. Ogni tentativo viene registrato. Nessuno in casa o in ufficio ha motivo di usarlo, quindi ogni accesso e' sospetto.
 
-Il programma e' basato su OpenCanary.
+Fa parte di un fork non ufficiale di [OpenCanary](https://github.com/thinkst/opencanary), il progetto di Thinkst che fa da base. Questa cartella non esiste nell'originale: per problemi con questa guida non rivolgerti a Thinkst.
 
 ## Cosa serve
 

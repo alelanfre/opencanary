@@ -1,3 +1,35 @@
+# Finto PC Windows 11 per la rete di casa (fork di OpenCanary)
+
+> [!IMPORTANT]
+> **Questo repository è un fork non ufficiale** di [thinkst/opencanary](https://github.com/thinkst/opencanary), il progetto open source di Thinkst Applied Research. Non è realizzato, approvato o seguito da Thinkst.
+>
+> *This is an unofficial fork of [thinkst/opencanary](https://github.com/thinkst/opencanary), not affiliated with or endorsed by Thinkst. For the original project, go there.*
+
+Il fork usa OpenCanary per trasformare un Raspberry Pi o un Arduino UNO Q in un finto PC con Windows 11, che registra chi prova a entrare nella rete.
+
+## Cosa aggiunge
+
+| Cartella | Contenuto |
+|---|---|
+| [`raspberry/`](raspberry/README.md) | Installazione, configurazione e travestimento da Windows 11, con condivisione file e Desktop remoto finti |
+| [`pannello/`](pannello/README.md) | Pagina locale per leggere gli eventi in modo semplice |
+| [`todo.md`](todo.md) | Lavori ancora da fare |
+
+Il codice originale (`opencanary/`, `bin/`, `docs/`) non è modificato. Il lavoro del fork è nel ramo `raspberry`; `master` segue il progetto originale.
+
+## A chi rivolgersi
+
+- Problemi con `raspberry/` o `pannello/`: riguardano questo fork, non segnalarli a Thinkst.
+- Problemi di OpenCanary: segnalali al [progetto originale](https://github.com/thinkst/opencanary/issues).
+
+## Licenza
+
+OpenCanary è di Thinkst Applied Research, con licenza BSD a 3 clausole. Copyright e condizioni originali restano nel file [`LICENSE`](LICENSE).
+
+---
+
+**Da qui in poi c'è il README originale di OpenCanary.** Badge, pacchetti, immagini Docker e contatti si riferiscono al progetto di Thinkst, non a questo fork.
+
 # OpenCanary by Thinkst Canary
 
 <img src="https://raw.githubusercontent.com/thinkst/opencanary/master/docs/logo.png" width="50" style="float: left"> OpenCanary is a multi-protocol network honeypot. It's primary use-case is to catch hackers after they've breached non-public networks. It has extremely low resource requirements and can be tweaked, modified, and extended.

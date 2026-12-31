@@ -1,7 +1,29 @@
+import http.client
 import json
+import threading
 import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
-from pannello import parse_devices, parse_events, parse_output
+import demo
+from pannello import Handler, Server, analyse, parse_devices, parse_events, parse_output
+
+BASE = datetime(2026, 12, 30, 21, 0, 0)
+
+
+def at(kind, seconds, port=445, src="10.0.0.9", src_port=1, **data):
+    """Like line(), but with any number of seconds after BASE."""
+    when = BASE + timedelta(seconds=seconds)
+    return json.dumps(
+        {
+            "logtype": kind,
+            "utc_time": when.strftime("%Y-%m-%d %H:%M:%S.%f"),
+            "src_host": src,
+            "src_port": src_port,
+            "dst_port": port,
+            "logdata": data,
+        }
+    )
 
 
 def line(kind, second, port=80, src_port=1, **data):
@@ -136,6 +158,135 @@ class PanelTest(unittest.TestCase):
         self.assertEqual((denied["state"], denied["ip"]), ("denied", "10.0.0.2"))
         ok = parse_output("@@service active\n@@ip \n@@log\n" + line(3000, 1) + "\n")
         self.assertEqual((ok["state"], len(ok["events"])), ("ok", 1))
+
+
+class AnalyseTest(unittest.TestCase):
+    def test_router_is_read(self):
+        out = parse_output("@@service active\n@@ip 192.168.1.60\n@@router 192.168.1.1\n@@log\n")
+        self.assertEqual(out["router"], "192.168.1.1")
+
+    def test_missing_router_is_none(self):
+        for head in ("@@router \n", "@@router\n", ""):
+            out = parse_output(f"@@service active\n@@ip 10.0.0.2\n{head}@@denied\n")
+            self.assertIsNone(out["router"])
+
+    def test_equal_events_within_120_seconds_share_a_group(self):
+        rows = parse_events([at(18001, s) for s in (0, 100, 200)])
+        analyse(rows)
+        self.assertEqual(len({r["group"] for r in rows}), 1)
+
+    def test_gap_beyond_120_seconds_splits_the_group(self):
+        rows = parse_events([at(18001, 0), at(18001, 130)])
+        analyse(rows)
+        self.assertEqual(len({r["group"] for r in rows}), 2)
+
+    def test_other_events_do_not_split_a_group(self):
+        rows = parse_events([at(18001, 0), at(18001, 10, 139), at(18001, 20)])
+        analyse(rows)
+        groups = [r["group"] for r in rows if r["service"] == "Porta 445"]
+        self.assertEqual((len(groups), len(set(groups))), (2, 1))
+
+    def test_ten_alerts_in_five_minutes_are_automatic(self):
+        rows = parse_events([at(3001, s, 80, USERNAME="a", PASSWORD="b") for s in range(0, 271, 30)])
+        stat = analyse(rows)["10.0.0.9"]
+        self.assertEqual((stat["attempts"], stat["automatic"]), (10, rows[0]["time"]))
+
+    def test_nine_alerts_are_not_automatic(self):
+        rows = parse_events([at(3001, s, 80, USERNAME="a", PASSWORD="b") for s in range(0, 241, 30)])
+        self.assertIsNone(analyse(rows)["10.0.0.9"]["automatic"])
+
+    def test_four_services_in_a_minute_are_a_scan(self):
+        rows = parse_events([at(18001, s, p) for s, p in ((0, 21), (15, 23), (30, 135), (45, 445))])
+        self.assertEqual(analyse(rows)["10.0.0.9"]["scan"], rows[0]["time"])
+
+    def test_three_services_are_not_a_scan(self):
+        rows = parse_events([at(18001, s, p) for s, p in ((0, 21), (15, 23), (30, 135))])
+        self.assertIsNone(analyse(rows)["10.0.0.9"]["scan"])
+
+    def test_ids_are_unique_on_many_events(self):
+        events = parse_output(demo.output("molti", datetime.now(timezone.utc)))["events"]
+        self.assertEqual(len({r["id"] for r in events}), len(events))
+
+    def test_ids_match_between_two_reads(self):
+        lines = [at(18001, 0, 21), at(18001, 0, 21), at(3001, 5, 80, USERNAME="a", PASSWORD="b")]
+        reads = []
+        for _ in range(2):
+            rows = parse_events(lines)
+            analyse(rows)
+            reads.append([r["id"] for r in rows])
+        self.assertEqual(reads[0], reads[1])
+
+    def test_duplicate_ids_get_a_counter(self):
+        rows = parse_events([at(18001, 0, 21), at(18001, 0, 21)])
+        analyse(rows)
+        base = f"{rows[0]['time']}|10.0.0.9|Porta 21"
+        self.assertEqual(sorted(r["id"] for r in rows), [base, base + "|1"])
+
+    def test_id_stays_when_a_login_updates_the_row(self):
+        for opened, login, port in ((4000, 4002, 22), (99000, 99001, 445), (99002, 99003, 3389)):
+            log = [at(opened, 0, port), at(login, 30, port, USERNAME="a", PASSWORD="b")]
+            before, after = parse_events(log[:1]), parse_events(log)
+            analyse(before), analyse(after)
+            self.assertEqual((before[0]["level"], after[0]["level"]), ("medio", "alto"))
+            self.assertEqual(before[0]["id"], after[0]["id"])
+
+    def test_unreadable_time_does_not_crash(self):
+        bad = json.dumps(
+            {"logtype": 3001, "utc_time": "non so", "src_host": "10.0.0.9", "src_port": 1,
+             "dst_port": 80, "logdata": {"USERNAME": "a", "PASSWORD": "b"}}
+        )
+        rows = parse_events([bad] + [at(3001, s, 80, USERNAME="a", PASSWORD="b") for s in range(0, 241, 30)])
+        stat = analyse(rows)["10.0.0.9"]
+        self.assertEqual((stat["attempts"], stat["automatic"]), (10, None))  # 9 readable + 1 unreadable
+        self.assertTrue(all(r["group"] for r in rows))
+
+
+class DemoTest(unittest.TestCase):
+    def test_every_scene_parses_to_its_state(self):
+        expected = {"tranquillo": "ok", "router": "ok", "attacco": "ok", "molti": "ok",
+                    "vuoto": "ok", "scollegata": "disconnected"}
+        self.assertEqual(set(expected), set(demo.SCENES))
+        now = datetime.now(timezone.utc)
+        for name, state in expected.items():
+            with self.subTest(scene=name):
+                self.assertEqual(parse_output(demo.output(name, now))["state"], state)
+        self.assertEqual(parse_output(demo.output("router", now))["router"], "192.168.1.1")
+        self.assertEqual(len(parse_output(demo.output("molti", now))["events"]), 5000)
+
+
+class HttpTest(unittest.TestCase):
+    def setUp(self):
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)  # runs before server_close
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        patch = mock.patch("pannello.PORT", self.port)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def get(self, path, host=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", path, headers={"Host": host or f"localhost:{self.port}"})
+        reply = conn.getresponse()
+        body = reply.read()
+        conn.close()
+        return reply.status, reply.getheader("Content-Type"), body
+
+    def test_pages_and_refusals(self):
+        self.assertEqual(self.get("/")[:2], (200, "text/html; charset=utf-8"))
+        self.assertEqual(self.get("/stile.css")[:2], (200, "text/css; charset=utf-8"))
+        self.assertEqual(self.get("/app.js?x=1")[:2], (200, "text/javascript; charset=utf-8"))
+        self.assertEqual(self.get("/testi.js")[:2], (200, "text/javascript; charset=utf-8"))
+        self.assertEqual(self.get("/pannello.py")[0], 404)
+        self.assertEqual(self.get("/../pannello.py")[0], 404)
+        self.assertEqual(self.get("/", host=f"evil.example:{self.port}")[0], 403)
+
+    def test_demo_api_answers_without_the_board(self):
+        with mock.patch("pannello.DEMO", True):
+            status, _, body = self.get("/api/eventi?scena=router")
+        result = json.loads(body)
+        self.assertEqual((status, result["state"], result["demo"], result["pc"]), (200, "ok", True, "192.168.1.50"))
 
 
 if __name__ == "__main__":

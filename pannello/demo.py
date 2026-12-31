@@ -1,0 +1,140 @@
+"""Fake board output for the demonstration mode of the panel (no board needed).
+
+Every name and address here is invented: private addresses and generic names.
+"""
+
+import json
+import random
+from datetime import timedelta
+
+BOARD = "192.168.1.60"
+ROUTER = "192.168.1.1"
+OWNER = "192.168.1.50"  # the PC that runs the panel
+ATTACKER = "192.168.1.73"
+OTHER = "192.168.1.80"
+
+
+def stamp(now, seconds_ago):
+    return (now - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def event(now, seconds_ago, kind, src, port, src_port=40000, **data):
+    return json.dumps(
+        {
+            "logtype": kind,
+            "utc_time": stamp(now, seconds_ago),
+            "src_host": src,
+            "src_port": src_port,
+            "dst_port": port,
+            "logdata": data,
+        }
+    )
+
+
+def board(lines, service="active"):
+    head = f"@@service {service}\n@@ip {BOARD}\n@@router {ROUTER}\n@@log\n"
+    return head + "".join(line + "\n" for line in lines)
+
+
+def owner_events(now):
+    return [
+        event(now, 7200, 18001, OWNER, 135),
+        event(now, 5400, 18001, OWNER, 139),
+        event(now, 1800, 99000, OWNER, 445, src_port=51000),
+    ]
+
+
+def tranquillo(now):
+    return board(owner_events(now))
+
+
+def router(now):
+    lines = [event(now, s, 18001, ROUTER, p) for s, p in ((600, 139), (590, 445), (420, 139), (410, 445))]
+    return board(lines + owner_events(now))
+
+
+def attacco(now):
+    lines = [event(now, s, 18001, ROUTER, p) for s, p in ((900, 139), (880, 445))]
+    # five services in 40 seconds
+    for seconds, port in ((300, 21), (290, 23), (280, 135), (270, 445), (260, 3306)):
+        lines.append(event(now, seconds, 18001, ATTACKER, port))
+    # 40 SSH passwords in about 2 minutes, on one connection
+    lines.append(event(now, 240, 4000, ATTACKER, 22, src_port=52000))
+    lines.append(event(now, 239, 4001, ATTACKER, 22, src_port=52000, REMOTEVERSION="SSH-2.0-libssh"))
+    for i in range(40):
+        user, password = "root", f"pass{i:02}"
+        if i == 0:
+            user = "<img src=x onerror=alert(1)>"
+        if i == 1:
+            user = "u" * 300
+        if i == 2:
+            password = ""
+        lines.append(
+            event(now, 238 - 3 * i, 4002, ATTACKER, 22, src_port=52000, USERNAME=user, PASSWORD=password)
+        )
+    # three file-share logins and two remote desktop logins
+    lines.append(event(now, 110, 99000, ATTACKER, 445, src_port=52100))
+    for seconds, user in ((100, "admin"), (90, "ospite"), (80, "backup")):
+        lines.append(
+            event(now, seconds, 99001, ATTACKER, 445, src_port=52100,
+                  USERNAME=user, DOMAIN="", WORKSTATION="PC-SCONOSCIUTO")
+        )
+    lines.append(event(now, 70, 99002, ATTACKER, 3389, src_port=52200))
+    lines.append(event(now, 65, 99003, ATTACKER, 3389, src_port=52200,
+                       USERNAME="administrator", WORKSTATION="PC-SCONOSCIUTO"))
+    lines.append(event(now, 50, 99003, ATTACKER, 3389, src_port=52200,
+                       USERNAME="ospite", WORKSTATION="PC-SCONOSCIUTO"))
+    # another unknown device, only the file share, about a day ago
+    lines.append(event(now, 26 * 3600, 18001, OTHER, 445))
+    return board(lines)
+
+
+def molti(now):
+    rng = random.Random(1)
+    devices = [f"192.168.1.{n}" for n in (1, 50, 60, 71, 72, 73, 74, 75, 80, 88, 100, 120)]
+    users = ["admin", "root", "utente", "ospite", "test"]
+    words = ["123456", "password", "admin", "letmein", "", "qwerty"]
+    lines = []
+    for _ in range(5000):
+        src = rng.choice(devices)
+        ago = rng.randint(0, 30 * 24 * 3600)
+        src_port = rng.randint(1024, 65000)
+        roll = rng.random()
+        if roll < 0.4:
+            port = rng.choice([21, 22, 80, 135, 139, 445, 3389, 8080])
+            lines.append(event(now, ago, 18001, src, port, src_port))
+        elif roll < 0.6:
+            lines.append(event(now, ago, 3001, src, 80, src_port,
+                               USERNAME=rng.choice(users), PASSWORD=rng.choice(words)))
+        elif roll < 0.8:
+            lines.append(event(now, ago, 4002, src, 22, src_port,
+                               USERNAME=rng.choice(users), PASSWORD=rng.choice(words)))
+        elif roll < 0.9:
+            lines.append(event(now, ago, 99001, src, 445, src_port,
+                               USERNAME=rng.choice(users), DOMAIN="", WORKSTATION="PC-DEMO"))
+        else:
+            lines.append(event(now, ago, 14001, src, 3389, src_port, USERNAME=rng.choice(users)))
+    return board(lines)
+
+
+def vuoto(now):
+    return board([])
+
+
+def scollegata(now):
+    return ""
+
+
+SCENES = {
+    "tranquillo": tranquillo,
+    "router": router,
+    "attacco": attacco,
+    "molti": molti,
+    "vuoto": vuoto,
+    "scollegata": scollegata,
+}
+
+
+def output(scene, now):
+    """The text the board would send for this scene; unknown names give 'attacco'."""
+    return SCENES.get(scene, attacco)(now)
