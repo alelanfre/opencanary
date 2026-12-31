@@ -4,7 +4,6 @@
 
 Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 bit, come l'Arduino UNO Q) in un **finto PC con Windows 11**. Serve a far uscire allo scoperto chi curioseggia nella rete. Risponde su queste porte:
 
-- 80: schermata di accesso in stile Windows (`raspberry/skin/`)
 - 3389: Desktop remoto (`raspberry/winsmb/winrdp.py`). Risponde come Windows 11, chiede l'accesso protetto (NLA) e rifiuta sempre. Registra chi si collega e il nome utente provato
 - 22: SSH
 - 445: condivisione file di Windows (`raspberry/winsmb/`). Risponde come Windows 11, chiede utente e password e rifiuta sempre
@@ -85,8 +84,7 @@ L'installazione si puo' rilanciare: aggiorna il programma ma **non sovrascrive**
 
 Da un altro PC della rete:
 
-- Apri nel browser `http://indirizzo-del-raspberry` e inserisci credenziali **finte**. Non usare mai password vere: finiscono nel registro.
-- Oppure, da terminale: `ssh prova@indirizzo-del-raspberry`
+- Da terminale: `ssh prova@indirizzo-del-raspberry`, con una password **finta**. Non usare mai password vere: finiscono nel registro.
 
 Se `ssh` avvisa che l'identita' del computer e' cambiata (`REMOTE HOST IDENTIFICATION HAS CHANGED`), qui e' normale: sulla porta 22 ora risponde il finto PC e non piu' l'SSH vero. Cancella la vecchia voce con `ssh-keygen -R indirizzo-del-raspberry` e riprova.
 
@@ -106,8 +104,7 @@ Ogni evento e' una riga in formato JSON. I campi principali sono:
 
 Tipi di evento (`logtype`):
 
-- 3000: visita web
-- 3001: login web
+- 3000 e 3001: visita e login sulla pagina web (solo se la riaccendi)
 - 4000: nuova connessione SSH
 - 4001: programma SSH usato da chi si collega
 - 4002: login SSH
@@ -129,7 +126,7 @@ Senza questo passo la scheda si presenta in rete con il suo vero nome. Lo script
 sudo bash raspberry/travestimento.sh
 ```
 
-Lancialo **prima** di `install.sh`, oppure rilancia `install.sh` subito dopo: la pagina di accesso e la condivisione file usano lo stesso nome. Poi riavvia la scheda.
+Lancialo **prima** di `install.sh`, oppure rilancia `install.sh` subito dopo: la condivisione file e Desktop remoto usano lo stesso nome. Poi riavvia la scheda.
 
 Il nome resta solo sulla scheda, in `/etc/opencanaryd/name`: non scriverlo nel progetto, che e' pubblico. Per usarne un altro, modifica quel file e rilancia i due script.
 
@@ -179,7 +176,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 - Il rilevamento delle scansioni di porte (portscan) e' spento. Richiede privilegi di root, iptables-legacy e i log del kernel su file, che non sono compatibili con questo servizio senza privilegi.
 - L'indirizzo MAC (l'identificativo della scheda di rete) rivela il produttore. Sull'UNO Q e' Liteon, comune anche nei portatili; su un Raspberry e' riconoscibile.
-- Un vero Windows 11 non mostra la schermata di accesso in una pagina web: e' un'esca comoda, non una copia fedele.
+- La finta schermata di accesso sul web (`raspberry/skin/`, porta 80) e' spenta: un vero Windows 11 non la mostra e tradirebbe il trucco. Per riaccenderla metti `http.enabled` a `true` nella configurazione e rilancia `install.sh`.
 - Desktop remoto e condivisione file arrivano fino al rifiuto della password, ma non vanno oltre. La password non viene registrata: viaggia gia' protetta, e il registro contiene solo utente, dominio e nome del computer. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
 - Il certificato del Desktop remoto sta in `/var/lib/canary/rdp.pem` ed e' creato al primo avvio, con il nome del finto PC. Non e' firmato da nessuna autorita': un client che avvisa del certificato non conosciuto e' normale.
 - Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni. Windows puo' anche inviare da solo il nome di chi lo usa.
