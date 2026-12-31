@@ -88,14 +88,19 @@ python3 -m venv /opt/canary/venv
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-(cd "$REPO" && cp -a pyproject.toml README.md LICENSE MANIFEST.in bin opencanary "$tmp/")
+# Two separate folders, or the first package would also pick up the second one
+mkdir "$tmp/opencanary"
+(cd "$REPO" && cp -a pyproject.toml README.md LICENSE MANIFEST.in bin opencanary "$tmp/opencanary/")
+cp -a "$HERE/winsmb" "$tmp/winsmb"
 # The fake SSH needs DSA keys, which cryptography will drop in a future release.
-/opt/canary/venv/bin/pip install --no-cache-dir --upgrade "$tmp" 'cryptography<52'
+/opt/canary/venv/bin/pip install --no-cache-dir --upgrade "$tmp/opencanary" "$tmp/winsmb" 'cryptography<52'
 
 # Fake login page, readable by the service
 rm -rf /opt/canary/skin
 install -d -m 0755 /opt/canary/skin
 install -m 0644 "$HERE"/skin/*.html /opt/canary/skin/
+# Same name as the fake file sharing, which uses the hostname too
+sed -i "s/@NAME@/$(hostname | cut -d. -f1 | tr a-z A-Z)/g" /opt/canary/skin/index.html
 
 install -d -o root -g canary -m 0750 /etc/opencanaryd
 if [ ! -e "$CONF" ]; then

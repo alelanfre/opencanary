@@ -38,6 +38,31 @@ class PanelTest(unittest.TestCase):
         )
         self.assertEqual([r["time"][17:19] for r in rows], ["09", "05"])
 
+    def test_share_connection_and_login_is_one_alto_row(self):
+        rows = parse_events(
+            [line(99000, 1, 445), line(99001, 2, 445, USERNAME="ale", DOMAIN="", WORKSTATION="PC-CASA")]
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["level"], rows[0]["user"], rows[0]["device"]), ("alto", "ale", "PC-CASA"))
+        self.assertIsNone(rows[0]["password"])
+
+    def test_anonymous_share_access_stays_medio(self):
+        rows = parse_events([line(99000, 1, 445), line(99001, 2, 445, USERNAME="", DOMAIN="", WORKSTATION="")])
+        self.assertEqual([r["level"] for r in rows], ["medio"])
+        self.assertIsNone(rows[0]["device"])
+
+    def test_share_connection_alone_is_medio(self):
+        rows = parse_events([line(99000, 1, 445)])
+        self.assertEqual((len(rows), rows[0]["level"]), (1, "medio"))
+
+    def test_two_share_logins_on_one_connection_are_two_rows(self):
+        rows = parse_events(
+            [line(99000, 1, 445), line(99001, 2, 445, USERNAME="a", DOMAIN="", WORKSTATION=""),
+             line(99001, 3, 445, USERNAME="b", DOMAIN="", WORKSTATION="")]
+        )
+        self.assertEqual(sorted(r["user"] for r in rows), ["a", "b"])
+        self.assertEqual([r["level"] for r in rows], ["alto", "alto"])
+
     def test_odd_lines_do_not_break_the_page(self):
         rows = parse_events(
             ["", "{cut", "[]", line(1001, 1), line(14001, 2, 3389, USERNAME=None),

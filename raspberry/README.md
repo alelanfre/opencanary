@@ -7,7 +7,8 @@ Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 b
 - 80: schermata di accesso in stile Windows (`raspberry/skin/`)
 - 3389: Desktop remoto (registra il nome utente provato)
 - 22: SSH
-- 135, 139, 445: le porte tipiche di Windows, tra cui la condivisione file. Registrano solo chi si collega, senza imitare il servizio
+- 445: condivisione file di Windows (`raspberry/winsmb/`). Risponde come Windows 11, chiede utente e password e rifiuta sempre
+- 135, 139: altre porte tipiche di Windows. Registrano solo chi si collega, senza imitare il servizio
 
 Nessun login riesce mai. Ogni tentativo viene registrato. Nessuno in casa o in ufficio ha motivo di usarlo, quindi ogni accesso e' sospetto.
 
@@ -111,16 +112,24 @@ Tipi di evento (`logtype`):
 - 4001: programma SSH usato da chi si collega
 - 4002: login SSH
 - 14001: tentativo di Desktop remoto
-- 18001: collegamento alle porte 135, 139 o 445
+- 18001: collegamento alle porte 135 o 139 (e 445, negli eventi piu' vecchi)
+- 99000: collegamento alla condivisione file
+- 99001: tentativo di accesso alla condivisione file (utente, dominio e nome del computer; la password non viene registrata)
 - 1001: messaggi interni del programma
 
 ## Travestimento in rete (opzionale)
 
-Senza questo passo la scheda si presenta in rete con il suo vero nome. Lo script le da' il nome `DESKTOP-4T7QK2M`, la fa rispondere al ping come Windows e spegne gli annunci automatici sulla rete locale:
+Senza questo passo la scheda si presenta in rete con il suo vero nome. Lo script inventa un nome come quelli di Windows (`DESKTOP-` e 7 caratteri), la fa rispondere al ping come Windows e spegne gli annunci automatici sulla rete locale:
 
 ```
 sudo bash raspberry/travestimento.sh
 ```
+
+Lancialo **prima** di `install.sh`, oppure rilancia `install.sh` subito dopo: la pagina di accesso e la condivisione file usano lo stesso nome. Poi riavvia la scheda.
+
+Il nome resta solo sulla scheda, in `/etc/opencanaryd/name`: non scriverlo nel progetto, che e' pubblico. Per usarne un altro, modifica quel file e rilancia i due script.
+
+Il router puo' ricordare il vecchio nome della scheda. In quel caso rinominala o cancellala dall'elenco dei dispositivi nella pagina del router.
 
 Per tornare indietro: `sudo bash raspberry/travestimento.sh --undo`. Su Arduino UNO Q, finche' e' attivo App Lab non trova piu' la scheda via Wi-Fi: usa il cavo USB.
 
@@ -165,10 +174,10 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 ## Limiti
 
 - Il rilevamento delle scansioni di porte (portscan) e' spento. Richiede privilegi di root, iptables-legacy e i log del kernel su file, che non sono compatibili con questo servizio senza privilegi.
-- L'indirizzo MAC (l'identificativo della scheda di rete) puo' rivelare il vero produttore della scheda.
+- L'indirizzo MAC (l'identificativo della scheda di rete) rivela il produttore. Sull'UNO Q e' Liteon, comune anche nei portatili; su un Raspberry e' riconoscibile.
 - Un vero Windows 11 non mostra la schermata di accesso in una pagina web: e' un'esca comoda, non una copia fedele.
-- Desktop remoto e condivisione file non vanno oltre i primi messaggi. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
-- Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni.
+- Desktop remoto si ferma ai primi messaggi. La condivisione file arriva fino al rifiuto della password, ma non mostra mai cartelle. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
+- Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni. Windows puo' anche inviare da solo il nome di chi lo usa.
 
 ## Disinstallare
 

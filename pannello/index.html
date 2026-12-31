@@ -206,6 +206,7 @@ const ADVICE = {
   medio: 'Ha verificato se questa porta era aperta. Può essere l’inizio di un attacco, ma anche un programma che cerca cartelle condivise o dispositivi in rete.',
   basso: 'Ha aperto la finta schermata di Windows nel browser, senza provare ad accedere. Può essere semplice curiosità.',
 };
+const ADVICE_SHARE = 'Un computer ha provato a entrare nella finta condivisione file. Windows può inviare da solo il nome di chi lo usa appena si apre questo indirizzo, quindi controlla prima se è un dispositivo di casa. La password non è leggibile.';
 function details(e) {
   const dl = el('dl');
   const add = (k, v, mono) => { if (v != null) dl.append(el('dt', '', k), el('dd', mono ? 'mono' : '', v || '(vuoto)')); };
@@ -213,13 +214,14 @@ function details(e) {
   add('Da', label(e.source) + (label(e.source).includes(e.source) ? '' : ' (' + e.source + ')'));
   add('Servizio', e.service);
   add('Utente provato', e.user, true);
+  add('Computer', e.device, true);
   if (e.password != null) {
     const dd = el('dd', 'mono', showPw ? (e.password || '(vuota)') : '••••••••');
     dl.append(el('dt', '', 'Password provata'), dd);
     if (!showPw) dd.append(' ', button('text btn', ev => { ev.stopPropagation(); dd.textContent = e.password || '(vuota)'; }, 'Mostra'));
   }
   add('Programma usato', e.client);
-  show(el('h2', '', e.what), dl, el('h3', '', 'Cosa significa'), el('p', '', ADVICE[e.level]),
+  show(el('h2', '', e.what), dl, el('h3', '', 'Cosa significa'), el('p', '', e.service === 'Condivisione file' && e.level === 'alto' ? ADVICE_SHARE : ADVICE[e.level]),
     el('h3', '', 'Cosa fare'),
     el('p', '', mine(e) ? 'Viene da questo PC. Se stavi facendo una prova va tutto bene; altrimenti fai una scansione antivirus.'
       : 'Cerca ' + (e.source || 'l’indirizzo') + ' nell’elenco dei dispositivi del router. Se lo riconosci, controlla quel dispositivo; se non lo riconosci, bloccalo e cambia la password del Wi-Fi.'),

@@ -63,6 +63,7 @@ def parse_events(lines):
 
     rows = []
     ssh = {}  # one SSH connection logs several events: show them as one row
+    shares = {}  # same idea for the fake file share (port 445), kept apart from SSH
     for event in raw:
         kind = event.get("logtype")
         data = event.get("logdata")
@@ -75,6 +76,7 @@ def parse_events(lines):
             "user": None,
             "password": None,
             "client": None,
+            "device": None,
         }
 
         def text(key):
@@ -98,6 +100,26 @@ def parse_events(lines):
                 row["time"] = when  # a password is news even on a known connection
                 row.update(level="alto", what="Ha provato ad accedere")
                 row.update(user=text("USERNAME"), password=text("PASSWORD"))
+            continue
+
+        if kind in (99000, 99001):
+            key = (event.get("src_host"), event.get("src_port"))
+            previous = shares.get(key)
+            if kind == 99000 or previous is None or previous["level"] == "alto":
+                row.update(service="Condivisione file", level="medio")
+                row["what"] = "Si è collegato alla condivisione file, senza provare ad accedere"
+                rows.append(row)
+                shares[key] = row
+            else:
+                row = previous
+            if kind == 99001:
+                row["time"] = when  # an access attempt is news even on a known connection
+                row["device"] = text("WORKSTATION") or row["device"]
+                row["user"] = text("USERNAME")
+                if row["user"]:
+                    row.update(level="alto", what="Ha provato ad accedere")
+                else:  # empty name: Windows only asked for the list of folders
+                    row.update(level="medio", what="Ha chiesto l’elenco delle cartelle senza dare un nome")
             continue
 
         row["client"] = text("USERAGENT")
