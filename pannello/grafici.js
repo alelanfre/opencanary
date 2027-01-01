@@ -1,6 +1,6 @@
 // Charts and CSV export for the panel.
 // Global names: only the functions below.
-// Uses at call time from app.js: el, button, keyed, count.
+// Uses at call time from app.js: el, button, keyed, count, store, render.
 
 // Local calendar day as AAAA-MM-GG, or '' when the time cannot be read.
 function dayKey(t) {
@@ -103,44 +103,75 @@ function tipOn(node, text) {
   node.addEventListener('mouseleave', hide); node.addEventListener('blur', hide);
 }
 
+// Text such as "2 visite" for the levels of a count row.
+function eventParts(s) {
+  return [
+    s.alto ? count(s.alto, 'tentativo di accesso', 'tentativi di accesso') : null,
+    s.medio ? count(s.medio, 'controllo delle porte', 'controlli delle porte') : null,
+    s.basso ? count(s.basso, 'visita', 'visite') : null,
+  ].filter(Boolean);
+}
+
+// The column of one day or week: a stack of the three levels, as tall as its share of `max`.
+function stackOf(s, max) {
+  const stack = el('span', 'stack');
+  for (const [cls, n] of [['basso', s.basso], ['medio', s.medio], ['alto', s.alto]]) {
+    const seg = el('i', cls);
+    seg.style.flexGrow = String(n);
+    seg.hidden = n === 0;
+    stack.append(seg);
+  }
+  stack.style.height = (max ? s.total / max * 100 : 0) + '%';
+  return stack;
+}
+
+const levelNames = { alto: 'Tentativi di accesso', medio: 'Controlli delle porte', basso: 'Visite' };
+
+// Colour key shared by the charts.
+function levelLegend() {
+  return el('div', 'legend',
+    el('span', '', el('i', 'alto'), levelNames.alto),
+    el('span', '', el('i', 'medio'), levelNames.medio),
+    el('span', '', el('i', 'basso'), levelNames.basso));
+}
+
 // Column chart of the days in `stats`. `onDay(key)` runs when a column is clicked.
 function barsChart(stats, onDay) {
   const max = Math.max(0, ...stats.map(s => s.total));
   const peakIndex = max > 0 ? stats.findIndex(s => s.total === max) : -1;
   const dayText = s => s.date.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-  const partsOf = s => [
-    s.alto ? count(s.alto, 'tentativo di accesso', 'tentativi di accesso') : null,
-    s.medio ? count(s.medio, 'controllo delle porte', 'controlli delle porte') : null,
-    s.basso ? count(s.basso, 'visita', 'visite') : null,
-  ].filter(Boolean);
+  // Arrow keys, Home and End move between the columns; only the focused one is in the Tab order.
+  const moveFocus = e => {
+    const all = [...e.currentTarget.parentNode.children];
+    const i = all.indexOf(e.currentTarget);
+    const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: all.length - 1 }[e.key];
+    if (next === undefined || !all[next]) return;
+    e.preventDefault();
+    all[next].focus();
+  };
+  const takeTabStop = e => [...e.currentTarget.parentNode.children].forEach(x => { x.tabIndex = x === e.currentTarget ? 0 : -1; });
 
   const bars = el('div', 'bars');
   stats.forEach((s, i) => {
-    const parts = partsOf(s);
+    const parts = eventParts(s);
     const label = dayText(s) + ': ' + (parts.length ? parts.join(', ') : 'nessun evento');
-    const stack = el('span', 'stack');
-    for (const [cls, n] of [['basso', s.basso], ['medio', s.medio], ['alto', s.alto]]) {
-      const seg = el('i', cls);
-      seg.style.flexGrow = String(n);
-      seg.hidden = n === 0;
-      stack.append(seg);
-    }
-    stack.style.height = (max ? s.total / max * 100 : 0) + '%';
+    const stack = stackOf(s, max);
     const isLast = i === stats.length - 1;
-    // Labels every 2 days, counting back from today.
-    const text = isLast ? 'oggi' : (stats.length - 1 - i) % 2 === 0 ? s.date.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : null;
+    // Labels counting back from today: every 2 days, every 5 days on the 30-day view so they do not overlap.
+    const step = stats.length > 14 ? 5 : 2;
+    const text = isLast ? 'oggi' : (stats.length - 1 - i) % step === 0 ? s.date.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : null;
     const room = el('span', 'room', i === peakIndex ? el('span', 'peak', String(s.total)) : null, stack);
     const b = button('', () => onDay(s.key), room, el('span', 'x', text));
     keyed(b, 'day' + s.key);
     b.setAttribute('aria-label', label);
+    b.tabIndex = isLast ? 0 : -1;
+    b.addEventListener('keydown', moveFocus);
+    b.addEventListener('focus', takeTabStop);
     tipOn(b, label);
     bars.append(b);
   });
 
-  const legend = el('div', 'legend',
-    el('span', '', el('i', 'alto'), 'Tentativi di accesso'),
-    el('span', '', el('i', 'medio'), 'Controlli delle porte'),
-    el('span', '', el('i', 'basso'), 'Visite'));
+  const legend = levelLegend();
   const head = ['Giorno', 'Tentativi di accesso', 'Controlli delle porte', 'Visite', 'Totale'].map(text => {
     const th = el('th', '', text);
     th.scope = 'col';
@@ -243,4 +274,124 @@ function csvOf(events, labelOf, showPasswords) {
   const lines = events.map(e => [when(e.time), e.source, labelOf(e.source), e.service, e.level, e.what, e.user, password(e), e.device, e.client]
     .map(safe).join(';'));
   return '\uFEFF' + [header.map(safe).join(';'), ...lines].map(line => line + '\r\n').join('');
+}
+
+// How many days the bar chart shows: 7, 14 or 30. Anything else is 14.
+function barDays() {
+  const v = store.get('barDays', 14);
+  return [7, 14, 30].includes(v) ? v : 14;
+}
+
+// Buttons to choose how many days the bar chart shows.
+function barDaysChoice() {
+  const now = barDays();
+  const seg = el('div', 'seg', ...[7, 14, 30].map(n => {
+    const b = keyed(button('', () => { store.set('barDays', n); render(); }, n + ' giorni'), 'bars' + n);
+    b.setAttribute('aria-pressed', n === now);
+    return b;
+  }));
+  seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Giorni del grafico');
+  return seg;
+}
+
+// 12 weeks oldest first, Monday to Sunday, ending with the current week. Counts only; no DOM.
+function weekStats(events, now) {
+  const today = new Date(now), y = today.getFullYear(), m = today.getMonth(), d = today.getDate();
+  const monday = (today.getDay() + 6) % 7;
+  const weeks = [], byKey = new Map();
+  for (let w = 11; w >= 0; w--) {
+    const first = d - monday - w * 7;
+    const s = { start: new Date(y, m, first), alto: 0, medio: 0, basso: 0, total: 0 };
+    weeks.push(s);
+    for (let i = 0; i < 7; i++) byKey.set(dayKey(new Date(y, m, first + i)), s);
+  }
+  for (const e of events) {
+    const s = byKey.get(dayKey(e.time));
+    if (!s || !Object.hasOwn(levelNames, e.level)) continue;
+    s[e.level]++;
+    s.total++;
+  }
+  return weeks;
+}
+
+// Events per week, last 12 weeks, as columns split by level. Not clickable.
+function weeksChart(events, now) {
+  const weeks = weekStats(events, now);
+  const max = Math.max(0, ...weeks.map(s => s.total));
+  const peakIndex = max > 0 ? weeks.findIndex(s => s.total === max) : -1;
+  const weekText = s => s.start.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+
+  const bars = el('div', 'bars');
+  weeks.forEach((s, i) => {
+    const parts = eventParts(s);
+    const label = 'Settimana dal ' + weekText(s) + ': ' + (parts.length ? parts.join(', ') : 'nessun evento');
+    const isLast = i === weeks.length - 1;
+    // Labels every 3 weeks, counting back from this week.
+    const text = isLast ? 'questa' : (weeks.length - 1 - i) % 3 === 0 ? s.start.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : null;
+    const room = el('span', 'room', i === peakIndex ? el('span', 'peak', String(s.total)) : null, stackOf(s, max));
+    const col = el('div', 'col', room, el('span', 'x', text));
+    col.setAttribute('role', 'img');
+    col.setAttribute('aria-label', label);
+    bars.append(col);
+  });
+
+  const head = ['Settimana', 'Tentativi di accesso', 'Controlli delle porte', 'Visite', 'Totale'].map(text => {
+    const th = el('th', '', text);
+    th.scope = 'col';
+    return th;
+  });
+  const rows = weeks.map(s => {
+    const th = el('th', '', 'dal ' + weekText(s));
+    th.scope = 'row';
+    return el('tr', '', th, el('td', '', String(s.alto)), el('td', '', String(s.medio)), el('td', '', String(s.basso)), el('td', '', String(s.total)));
+  });
+  const numbers = el('details', 'numbers', el('summary', '', 'Vedi i numeri'),
+    el('table', '',
+      el('caption', 'sr', 'Eventi per settimana, ultime ' + weeks.length + ' settimane'),
+      el('thead', '', el('tr', '', ...head)),
+      el('tbody', '', ...rows)));
+  return el('div', 'chart', levelLegend(), bars, numbers);
+}
+
+// Share of each level in whole percentages that add up to 100 (largest remainder). null when there are no events.
+function shareOf(events) {
+  const levels = Object.keys(levelNames);
+  const n = levels.map(l => events.filter(e => e.level === l).length);
+  const total = n.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const exact = n.map(x => x * 100 / total);
+  const pct = exact.map(Math.floor);
+  const order = levels.map((_, i) => i).sort((a, b) => (exact[b] % 1) - (exact[a] % 1));
+  const rest = 100 - pct.reduce((a, b) => a + b, 0);  // read once: the loop changes the sum
+  for (let k = 0; k < rest; k++) pct[order[k]]++;
+  return levels.map((level, i) => ({ level, n: n[i], pct: pct[i] }));
+}
+
+// Share of each level as one horizontal bar, with the percentages in text.
+function shareBar(events) {
+  const shares = shareOf(events);
+  if (!shares) return null;
+  const bar = el('div', 'share');
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', shares.map(s => levelNames[s.level] + ' ' + s.pct + '%').join(', '));
+  for (const s of shares) {
+    const seg = el('i', s.level);
+    seg.style.flexGrow = String(s.n);
+    bar.append(seg);
+  }
+  const legend = el('div', 'legend', ...shares.map(s => el('span', '', el('i', s.level), levelNames[s.level] + ': ' + s.pct + '%')));
+  return el('div', 'chart', bar, legend);
+}
+
+// Busiest weekday and hour over the last 30 days, in one sentence. '' with fewer than 5 events.
+function peakWords(events, now) {
+  const matrix = heatStats(events, now, 30);  // rows Monday = 0, columns hours
+  const total = matrix.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
+  if (total < 5) return '';
+  const argmax = list => list.indexOf(Math.max(...list));
+  const days = matrix.map(row => row.reduce((a, b) => a + b, 0));
+  const hours = Array.from({ length: 24 }, (_, h) => matrix.reduce((sum, row) => sum + row[h], 0));
+  const names = ['il lunedì', 'il martedì', 'il mercoledì', 'il giovedì', 'il venerdì', 'il sabato', 'la domenica'];
+  const h = argmax(hours);
+  return 'Il giorno più movimentato è ' + names[argmax(days)] + ', l’ora più movimentata è tra le ' + h + ' e ' + (h === 23 ? 'mezzanotte' : 'le ' + (h + 1)) + '.';
 }

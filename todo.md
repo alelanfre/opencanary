@@ -12,6 +12,12 @@
   3. Apri il pannello con `pannello/avvia.cmd` e tocca lo stato in alto: alla voce Collegamento deve comparire "Wi-Fi".
   4. Se non torna, ricollega il cavo al PC: gli eventi si leggono di nuovo da li'.
 
+- [ ] **Attivare il rilevamento delle scansioni sulla scheda.** Provato solo a pezzi in un contenitore.
+  1. Con il cavo USB collegato, fai doppio clic su `pannello/attiva-scansioni.cmd` e scrivi la password della scheda (una sola volta).
+  2. Controlla con `pannello/controlla.cmd`: scansioni "attivo" e comando di lettura "aggiornato".
+  3. Fai una scansione vera dal PC e guarda se compare nel pannello.
+- [ ] **Accendere, se vuoi, l'avvio automatico del pannello** con `pannello/avvio-automatico.cmd`.
+
 Non scrivere qui il nome del finto PC: il progetto su GitHub e' pubblico.
 
 ## Pannello: 100 miglioramenti
@@ -109,3 +115,167 @@ Fatte tutte e cinque le tappe. Da provare dal vivo: l'avviso della campanella e 
 - [x] 98. Password di nuovo coperte dopo 5 minuti o cambiando finestra.
 - [x] 99. Prima visita guidata in tre passi, saltabile.
 - [x] 100. Aggiornamento delle sole parti cambiate, fluido anche con 5000 eventi.
+
+## Altri 100 miglioramenti (31 dicembre 2026)
+
+Scritti tutti. I punti 116-120 iniziano a lavorare solo dopo l'attivazione sulla scheda. Non ancora provati dal vivo: 101-102 e 117 (servono la scheda e la password), 194 (contrasto elevato), la stampa su carta.
+
+### Attivazione e controllo
+
+- [ ] 101. Rilevamento delle scansioni attivabile con una sola password (`attiva-scansioni.cmd`).
+- [ ] 102. Verifica finale automatica: servizio attivo e registro leggibile.
+- [x] 103. Stato della scheda senza password (`controlla.cmd`).
+- [x] 104. Segnalazione del comando di lettura vecchio sulla scheda.
+- [x] 105. Prove automatiche di `wifi.py`.
+
+### Sicurezza del pannello
+
+- [x] 106. Intestazioni di sicurezza più severe.
+- [x] 107. Dati rifiutati alle richieste di altri siti.
+- [x] 108. Errore di lettura mostrato con i passi da fare, senza bloccare la pagina.
+- [x] 109. Versione dei file in ogni risposta.
+- [x] 110. Versione di Python non più visibile.
+
+### Segnali nuovi
+
+- [x] 111. Tentativi lenti e sparsi.
+- [x] 112. Stesso utente con molte password, o stessa password con molti utenti.
+- [x] 113. Stesso nome di computer da più indirizzi.
+- [x] 114. Ritorno dopo giorni di silenzio.
+- [x] 115. Avviso per orologio avanti o registro troppo lungo.
+
+### Servizio delle scansioni
+
+- [ ] 116. Durata di ogni scansione.
+- [ ] 117. Scansioni aperte salvate allo spegnimento.
+- [ ] 118. Memoria limitata anche con indirizzi falsi.
+- [ ] 119. Errore chiaro se la configurazione non si legge.
+- [ ] 120. Disco pieno segnalato senza fermare il servizio.
+
+### Controllo della scheda (`controllo.sh`)
+
+- [x] 121. Servizio e porte finte.
+- [x] 122. Spazio per i registri.
+- [x] 123. Orologio.
+- [x] 124. Travestimento da PC Windows.
+- [x] 125. Servizi opzionali.
+
+### Prove dei finti protocolli
+
+- [x] 126. Messaggi danneggiati alla condivisione file.
+- [x] 127. Messaggi danneggiati al Desktop remoto.
+- [x] 128. Accesso spezzato in pezzi piccolissimi.
+- [x] 129. Limiti di lunghezza su Desktop remoto e condivisione file.
+- [x] 130. Prova della password mai registrata.
+
+### Scheda del dispositivo
+
+- [x] 131. Storia in breve.
+- [x] 132. Quanto preoccuparsi, con i motivi.
+- [x] 133. Ultimi 14 giorni.
+- [x] 134. Fascia oraria abituale.
+- [x] 135. Segnali particolari a parole.
+
+### Nomi e password provati
+
+- [x] 136. Tipi di password, senza mostrarle.
+- [x] 137. Tipi di nomi utente.
+- [x] 138. Ritmo dei tentativi.
+- [x] 139. Combinazioni usate da più dispositivi.
+- [x] 140. Un consiglio pratico.
+
+### Tabella dei dispositivi
+
+- [x] 141. Tutti i dispositivi in una tabella.
+- [x] 142. Ordine per colonna.
+- [x] 143. Ricerca.
+- [x] 144. Nascondere chi tace da 30 giorni.
+- [x] 145. Esportazione per Excel.
+
+### Rapporto
+
+- [x] 146. Rapporto di 7 giorni, 30 giorni o tutto.
+- [x] 147. Copia come testo.
+- [x] 148. File di testo.
+- [x] 149. File di dati senza password.
+- [x] 150. Esportazione di un solo dispositivo.
+
+### Ricerca delle azioni (Ctrl+K)
+
+- [x] 151. Pagine e comandi.
+- [x] 152. Dispositivi.
+- [x] 153. Filtri per servizio e gravità.
+- [x] 154. Ultime azioni usate.
+- [x] 155. Uso completo da tastiera.
+
+### Filtri
+
+- [x] 156. Filtri rapidi.
+- [x] 157. Filtri salvati.
+- [x] 158. Rinominare e togliere i filtri.
+- [x] 159. Ricerche recenti.
+- [x] 160. Parole cercate evidenziate.
+
+### Grafici
+
+- [x] 161. Ultime 12 settimane.
+- [x] 162. Scelta di 7, 14 o 30 giorni.
+- [x] 163. Giorno e ora più movimentati.
+- [x] 164. Percentuali per gravità.
+- [x] 165. Frecce per muoversi fra le colonne.
+
+### Impostazioni
+
+- [x] 166. Ore silenziose.
+- [x] 167. Silenzio per un'ora.
+- [x] 168. Testo grande.
+- [x] 169. Cancellazione dei propri dati, con annullamento.
+- [x] 170. Copia di sicurezza più completa.
+
+### Aiuto
+
+- [x] 171. Domande frequenti.
+- [x] 172. Collegamenti fra le pagine di aiuto.
+- [x] 173. Guida a domande «Cosa fare se è rosso».
+- [x] 174. Come provare l'honeypot da PC e telefono.
+- [x] 175. Novità e scelta della scena dimostrativa.
+
+### Dimostrazione
+
+- [x] 176. Scena con tentativi lenti.
+- [x] 177. Scena con un ritorno.
+- [x] 178. Scena con testi insidiosi.
+- [x] 179. Scena con l'honeypot spento.
+- [x] 180. Prove automatiche su tutte le scene.
+
+### Prove della pagina
+
+- [x] 181. Grafici e cambio dell'ora.
+- [x] 182. Esportazione per Excel.
+- [x] 183. Copia di sicurezza danneggiata.
+- [x] 184. Script compatibili fra loro.
+- [x] 185. File, icone e riferimenti tutti presenti.
+
+### Pagina principale
+
+- [x] 186. Dispositivi in evidenza.
+- [x] 187. «Mentre non c'eri».
+- [x] 188. Posizione ricordata in ogni sezione.
+- [x] 189. Avviso quando il pannello è aggiornato.
+- [x] 190. Porta usata e «Copia evento».
+
+### Aspetto
+
+- [x] 191. Stile unico per le parti nuove.
+- [x] 192. Testo grande in tutta la pagina.
+- [x] 193. Pagina intera a 320 px senza scorrere di lato.
+- [x] 194. Contrasto elevato di Windows.
+- [x] 195. Stampa pulita del rapporto.
+
+### Guide
+
+- [x] 196. Guida del pannello aggiornata.
+- [x] 197. Guida della scheda aggiornata.
+- [x] 198. Tabella «Se qualcosa non va».
+- [x] 199. Pagina sulla sicurezza (`SICUREZZA.md`).
+- [x] 200. Elenco delle novità (`NOVITA.md`).

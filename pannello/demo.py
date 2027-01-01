@@ -12,6 +12,9 @@ ROUTER = "192.168.1.1"
 OWNER = "192.168.1.50"  # the PC that runs the panel
 ATTACKER = "192.168.1.73"
 OTHER = "192.168.1.80"
+SLOW = "192.168.1.91"  # the device that tries passwords now and then
+RETURNED = "192.168.1.95"  # the PC that comes back after 12 days silent
+RETURNED_2 = "192.168.1.96"  # the same PC name, from a second address
 
 
 def stamp(now, seconds_ago):
@@ -148,6 +151,11 @@ def settimane(now):
     return board(lines)
 
 
+def scansione(now):
+    # one device probing many ports in one go
+    return board(owner_events(now) + [event(now, 300, 99010, ATTACKER, -1, PORTS=[21, 23, 25, 80, 110, 143, 443, 993, 3306, 5900, 8080, 8443], COUNT=60)])
+
+
 def vuoto(now):
     return board([])
 
@@ -168,10 +176,72 @@ def senza_adb(now):
     return ""  # no adb program: the state comes from STATES
 
 
+def lento(now):
+    # an unknown device tries two SSH passwords every 3 to 5 hours, for 4 days
+    rng = random.Random(176)
+    lines = owner_events(now)
+    ago, port = 4 * 86400 - 1800, 50000
+    while ago > 600:
+        port += 1
+        lines.append(event(now, ago, 4001, SLOW, 22, src_port=port, REMOTEVERSION="SSH-2.0-OpenSSH_8.9"))
+        for step in (1, 2):
+            lines.append(event(now, ago - step, 4002, SLOW, 22, src_port=port,
+                               USERNAME=rng.choice(["root", "admin"]),
+                               PASSWORD=rng.choice(["123456", "admin123", "Benvenuto1", "letmein"])))
+        ago -= rng.randint(3 * 3600, 5 * 3600)
+    return board(lines)
+
+
+def rientro(now):
+    # a PC silent for 12 days comes back, and the same name comes from a second address
+    lines = [
+        event(now, 14 * 86400, 99000, RETURNED, 445, src_port=51000),
+        event(now, 14 * 86400 - 60, 99001, RETURNED, 445, src_port=51000,
+              USERNAME="utente", DOMAIN="", WORKSTATION="PC-SCONOSCIUTO"),
+        event(now, 2 * 86400 - 60, 99000, RETURNED, 445, src_port=51100),
+        event(now, 2 * 86400 - 90, 99001, RETURNED, 445, src_port=51100,
+              USERNAME="admin", DOMAIN="", WORKSTATION="PC-SCONOSCIUTO"),
+        event(now, 3600, 99000, RETURNED_2, 445, src_port=51200),
+        event(now, 3500, 99001, RETURNED_2, 445, src_port=51200,
+              USERNAME="admin", DOMAIN="", WORKSTATION="PC-SCONOSCIUTO"),
+    ]
+    return board(lines + owner_events(now))
+
+
+def ostile(now):
+    # text from strangers must show as plain text, and bad fields must not break the page
+    names = ["<img src=x onerror=alert(1)>", '"><script>x</script>', "O'Brien", "\u202eadmin",
+             "=CMD('calc')", "+1+1", "@SUM(1)", "riga 1\nriga 2", "emoji 🙈", "", "a" * 300]
+    lines = owner_events(now)
+    for i, name in enumerate(names):
+        lines.append(event(now, 600 + i * 60, 4002, ATTACKER, 22, src_port=60000 + i,
+                           USERNAME=name, PASSWORD=name[::-1]))
+    lines.append(event(now, 900, 99001, ATTACKER, 445, src_port=60100,
+                       USERNAME=None, DOMAIN=["a", "b"], WORKSTATION=12345))
+    lines.append(event(now, 800, 3001, ATTACKER, 80, src_port=60200,
+                       USERNAME=True, PASSWORD=3.5, USERAGENT='=HYPERLINK("x")'))
+    lines.append(event(now, 700, 4001, ATTACKER, 22, src_port=60300, REMOTEVERSION='"; cmd /c del *'))
+    lines.append(json.dumps({"logtype": 18001, "utc_time": "ieri sera", "src_host": ATTACKER,
+                             "src_port": 60400, "dst_port": 21, "logdata": {}}))
+    lines.append(json.dumps({"logtype": 18001, "utc_time": 12345, "src_host": ATTACKER,
+                             "src_port": 60401, "dst_port": 23, "logdata": "non un oggetto"}))
+    lines.append(json.dumps({"logtype": "18001", "utc_time": stamp(now, 500), "src_host": ATTACKER,
+                             "src_port": "60402", "dst_port": "21", "logdata": [1, 2]}))
+    lines.append('{"logtype": 18001, "utc_')  # line cut by log rotation
+    lines.append("[1, 2]")
+    return board(lines)
+
+
+def spento(now):
+    # the log can be read, but the honeypot service is stopped
+    return board(owner_events(now) + [event(now, 3600, 18001, ATTACKER, 445)], service="inactive")
+
+
 SCENES = {
     "tranquillo": tranquillo,
     "router": router,
     "attacco": attacco,
+    "scansione": scansione,
     "molti": molti,
     "settimane": settimane,
     "vuoto": vuoto,
@@ -180,6 +250,10 @@ SCENES = {
     "usb": usb,
     "senza-adb": senza_adb,
     "senza-wifi": senza_adb,
+    "lento": lento,
+    "rientro": rientro,
+    "ostile": ostile,
+    "spento": spento,
 }
 STATES = {"usb": "unauthorized", "senza-adb": "no-adb", "senza-wifi": "no-wifi"}  # states the scene cannot show by itself
 

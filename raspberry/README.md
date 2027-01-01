@@ -24,6 +24,7 @@ Fa parte di un fork non ufficiale di [OpenCanary](https://github.com/thinkst/ope
 - Il Raspberry deve stare solo nella **rete interna** (casa o ufficio).
 - **Non aprire porte sul router** verso il Raspberry.
 - Il registro contiene anche le password digitate dagli attaccanti. Tienilo riservato.
+- Cosa protegge e cosa no, in una pagina: [SICUREZZA.md](SICUREZZA.md).
 
 ## Passo 1: spostare l'SSH vero dalla porta 22 alla 2222
 
@@ -144,6 +145,39 @@ Per riaccenderlo: `sudo systemctl enable --now ssh.service`.
 
 Il nome del PC e l'utente `Ufficio` sono inventati. Se li cambi, non usare quelli veri.
 
+## Scansioni di porte (opzionale)
+
+L'honeypot registra chi tocca le sue porte finte. Questo passo segnala anche chi ne prova altre, per scoprire quali sono aperte:
+
+```
+sudo bash raspberry/scansioni.sh
+```
+
+- Una scansione e' segnalata quando un dispositivo prova almeno 3 porte chiuse in 5 minuti. Una o due sono normali in una rete di casa.
+- Il firewall prende solo nota: le porte rispondono come prima.
+- Le note sono limitate per non riempire il registro, quindi di una scansione molto ampia si vede solo una parte delle porte.
+- Gli eventi (`logtype` 99010) stanno in `/var/log/canary-scansioni/scansioni.log`. Ogni evento dice quante porte sono state provate e per quanti secondi è durata la scansione.
+- Le scansioni ancora aperte vengono salvate anche quando il servizio viene fermato.
+- Il servizio ricorda al massimo 256 indirizzi alla volta: quando la tabella è piena, un nuovo indirizzo prende il posto del più vecchio che non ha ancora abbastanza porte.
+- Se il disco è pieno, il servizio lo segnala una sola volta e continua a registrare.
+- Se cambi le porte nella configurazione dell'honeypot, rilancia lo script.
+
+Il modo più semplice, dal PC Windows: fai doppio clic su `pannello/attiva-scansioni.cmd` e scrivi la password della scheda una sola volta. Attiva il rilevamento e aggiorna anche la lettura via Wi-Fi. Se preferisci farlo a mano sulla scheda, dopo `scansioni.sh` rilancia `pannello/collega-wifi.cmd`: il pannello controlla da solo se la lettura è vecchia e te lo segnala.
+
+Per toglierlo: `sudo bash raspberry/scansioni.sh --undo`.
+
+## Controllare la scheda
+
+Lo script `controllo.sh` verifica che tutto sia a posto. Non cambia nulla e non chiede la password `sudo`:
+
+```
+bash raspberry/controllo.sh
+```
+
+Ogni controllo stampa una riga: `[ok]` se è a posto, `[!!]` se c'è un problema, `[--]` se senza `sudo` non può verificarlo. Controlla il servizio `canary`, le porte, il disco dei log, l'orologio, il travestimento e i servizi opzionali. Alla fine dice se è tutto a posto, quanti problemi ci sono o quanti controlli non sono riusciti. Esce con codice 1 se almeno un controllo fallisce, quindi si può usare anche da altri script.
+
+Dal PC Windows, `pannello/controlla.cmd` fa un controllo simile senza password: dice se il cavo è collegato, se l'honeypot e il Wi-Fi funzionano e se il rilevamento delle scansioni è attivo. Se il comando di lettura sulla scheda è vecchio, ti dice di lanciare `collega-wifi.cmd`.
+
 ## Configurazione
 
 Per modificare la configurazione:
@@ -174,7 +208,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 ## Limiti
 
-- Il rilevamento delle scansioni di porte (portscan) e' spento. Richiede privilegi di root, iptables-legacy e i log del kernel su file, che non sono compatibili con questo servizio senza privilegi.
+- Il rilevamento delle scansioni incluso in OpenCanary (`portscan`) resta spento: richiede privilegi di root e iptables-legacy. Al suo posto c'e' `scansioni.sh`, che riconosce solo le connessioni normali (TCP) e non le tecniche piu' rare.
 - L'indirizzo MAC (l'identificativo della scheda di rete) rivela il produttore. Sull'UNO Q e' Liteon, comune anche nei portatili; su un Raspberry e' riconoscibile.
 - La finta schermata di accesso sul web (`raspberry/skin/`, porta 80) e' spenta: un vero Windows 11 non la mostra e tradirebbe il trucco. Per riaccenderla metti `http.enabled` a `true` nella configurazione e rilancia `install.sh`.
 - Desktop remoto e condivisione file arrivano fino al rifiuto della password, ma non vanno oltre. La password non viene registrata: viaggia gia' protetta, e il registro contiene solo utente, dominio e nome del computer. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
@@ -183,7 +217,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 ## Disinstallare
 
-Se hai preparato la lettura via Wi-Fi, prima toglila con `sudo bash raspberry/accesso-wifi.sh --undo`.
+Se hai preparato la lettura via Wi-Fi, prima toglila con `sudo bash raspberry/accesso-wifi.sh --undo`. Fai lo stesso con `scansioni.sh`, se l'hai usato.
 
 Se hai usato il travestimento, prima annullalo con `sudo bash raspberry/travestimento.sh --undo`.
 

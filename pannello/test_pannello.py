@@ -220,6 +220,14 @@ class AnalyseTest(unittest.TestCase):
         rows = parse_events([at(18001, s, p) for s, p in ((0, 21), (15, 23), (30, 135), (45, 445))])
         self.assertEqual(analyse(rows)["10.0.0.9"]["scan"], rows[0]["time"])
 
+    def test_a_port_scan_is_an_event_and_marks_the_source(self):
+        rows = parse_events([at(99010, 0, port=-1, PORTS=list(range(80, 130)), COUNT=60)])
+        self.assertEqual((rows[0]["service"], rows[0]["level"]), ("Scansione di porte", "medio"))
+        self.assertTrue(rows[0]["ports"].endswith("91 e altre 48"), rows[0]["ports"])
+        self.assertEqual(analyse(rows)["10.0.0.9"]["scan"], rows[0]["time"])
+        for bad in ({}, {"PORTS": "x", "COUNT": None}, {"PORTS": [None, 80]}):
+            self.assertIn(parse_events([at(99010, 0, port=-1, **bad)])[0]["ports"], (None, "80"))
+
     def test_three_services_are_not_a_scan(self):
         rows = parse_events([at(18001, s, p) for s, p in ((0, 21), (15, 23), (30, 135))])
         self.assertIsNone(analyse(rows)["10.0.0.9"]["scan"])
@@ -310,7 +318,8 @@ class DemoTest(unittest.TestCase):
         expected = {"tranquillo": "ok", "router": "ok", "attacco": "ok", "molti": "ok",
                     "settimane": "ok", "vuoto": "ok", "scollegata": "disconnected",
                     "autorizzazione": "denied", "usb": "disconnected", "senza-adb": "disconnected",
-                    "senza-wifi": "disconnected"}
+                    "senza-wifi": "disconnected", "scansione": "ok", "lento": "ok",
+                    "rientro": "ok", "ostile": "ok", "spento": "ok"}
         self.assertEqual(set(expected), set(demo.SCENES))
         now = datetime.now(timezone.utc)
         for name, state in expected.items():

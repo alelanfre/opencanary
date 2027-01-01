@@ -5,6 +5,7 @@ Usage: python pannello/pannello.py   ->  http://localhost:8765
 Standard library only. Listens on this PC only.
 """
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -22,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import segnali
+
 DEMO = "--demo" in sys.argv  # fake data from demo.py, never the board
 PORT = 8766 if DEMO else 8765
 HERE = Path(__file__).resolve().parent
@@ -29,6 +32,7 @@ GROUP_SECONDS = 120  # repeated events this close together form one group
 ALERT_COUNT, ALERT_SECONDS = 10, 300  # ten alerts this close: automatic
 SCAN_SERVICES, SCAN_SECONDS = 4, 60  # four services this close: a scan
 CACHE_SECONDS = 3
+BUILD_SECONDS = 5  # how often the page files are hashed again
 # Written by wifi.py: key, identity and address of the board. Never in the project folder.
 WIFI_DIR = Path.home() / ".ssh" / "canary-lettura"
 WIFI_ALIAS, WIFI_USER, WIFI_PORT = "canary-lettura", "canary-lettura", 49670
@@ -41,6 +45,13 @@ FILES = {
     "/testi.js": ("testi.js", "text/javascript; charset=utf-8"),
     "/grafici.js": ("grafici.js", "text/javascript; charset=utf-8"),
     "/impostazioni.js": ("impostazioni.js", "text/javascript; charset=utf-8"),
+    "/indagine.js": ("indagine.js", "text/javascript; charset=utf-8"),
+    "/credenziali.js": ("credenziali.js", "text/javascript; charset=utf-8"),
+    "/tabella.js": ("tabella.js", "text/javascript; charset=utf-8"),
+    "/rapporto.js": ("rapporto.js", "text/javascript; charset=utf-8"),
+    "/comandi.js": ("comandi.js", "text/javascript; charset=utf-8"),
+    "/filtri.js": ("filtri.js", "text/javascript; charset=utf-8"),
+    "/aiuto.js": ("aiuto.js", "text/javascript; charset=utf-8"),
 }
 
 # `tail` caps what we transfer; rotated files come first or last, we sort later.
@@ -51,6 +62,8 @@ REMOTE = (
     "echo @@router $(ip -4 route show default dev wlan0 | awk 'NR==1{print $3}');"
     "if [ -r /var/log/canary/canary.log ];"
     "then echo @@log; tail -q -n 5000 /var/log/canary/canary.log*;"
+    # Port scans, if raspberry/scansioni.sh was run.
+    "tail -q -n 1000 /var/log/canary-scansioni/scansioni.log* 2>/dev/null;"
     "else echo @@denied; fi"
 )
 
@@ -70,6 +83,17 @@ def find_adb():
         if path.is_file():
             return str(path)
     return shutil.which("adb")
+
+
+def port_list(data):
+    """'80, 443 e altre 57': the ports of one scan, in few words."""
+    ports, count = data.get("PORTS"), data.get("COUNT")
+    ports = [str(p) for p in ports if isinstance(p, int)] if isinstance(ports, list) else []
+    more = (count if isinstance(count, int) else 0) - len(ports[:12])
+    text = ", ".join(ports[:12])
+    if not text or more <= 0:
+        return text or None
+    return text + (" e un’altra" if more == 1 else f" e altre {more}")
 
 
 def parse_events(lines):
@@ -96,6 +120,7 @@ def parse_events(lines):
         when = str(event.get("utc_time", ""))[:26].replace(" ", "T") + "Z"
         row = {
             "time": when,
+            "port": port if isinstance(port, int) and port > 0 else None,
             "first": when,  # never changes, while a login on this connection moves "time"
             "source": str(event.get("src_host", "")),
             "user": None,
@@ -166,6 +191,12 @@ def parse_events(lines):
                     row.update(level="alto", what="Ha provato ad accedere")
                 else:  # empty name: the client asked to enter without naming anyone
                     row.update(level="medio", what="Ha chiesto di entrare senza dare un nome")
+            continue
+
+        if kind == 99010:
+            row.update(service="Scansione di porte", level="medio", what="Ha cercato porte aperte")
+            row["ports"] = port_list(data)
+            rows.append(row)
             continue
 
         row["client"] = text("USERAGENT")
@@ -249,7 +280,7 @@ def analyse(rows):
             count[service] -= 1
             if count[service] == 0:
                 del count[service]
-        if len(count) >= SCAN_SERVICES:
+        if len(count) >= SCAN_SERVICES or "ports" in row:
             stat["scan"] = row["time"]
     return sources
 
@@ -269,6 +300,7 @@ def parse_output(output):
         result["state"] = "ok"
         result["events"] = parse_events(log.splitlines())
         result["sources"] = analyse(result["events"])
+        result.update(segnali.add_signals(result["events"], result["sources"], datetime.now(timezone.utc)))
     return result
 
 
@@ -390,12 +422,36 @@ class Board:
     def get(self):
         with self.lock:
             if not self.body or time.monotonic() - self.when > CACHE_SECONDS:
-                self.body = json.dumps(read_board()).encode()
-                self.when = time.monotonic()
+                try:
+                    self.body = answer(read_board())
+                    self.when = time.monotonic()
+                except Exception:
+                    # Not kept: the next request reads the board again.
+                    return answer({"state": "failed", "events": []})
             return self.body
 
 
 BOARD = Board()
+BUILD = {"when": None, "value": ""}
+
+
+def build_id():
+    """Short hash of the page files: a changed value tells the page to ask for a reload."""
+    now = time.monotonic()
+    if BUILD["when"] is None or now - BUILD["when"] > BUILD_SECONDS:
+        digest = hashlib.sha256()
+        for name, _ in FILES.values():
+            try:
+                digest.update(name.encode() + (HERE / name).read_bytes())
+            except OSError:
+                pass  # a missing file adds nothing
+        BUILD.update(when=now, value=digest.hexdigest()[:12])
+    return BUILD["value"]
+
+
+def answer(result):
+    """JSON for the page, always with the build id."""
+    return json.dumps(dict(result, build=build_id())).encode()
 DEMO_BODIES = {}  # one answer per demo scene, so times stay the same on refresh
 DEMO_LOCK = threading.Lock()
 
@@ -412,21 +468,35 @@ def demo_body(scene):
             if result["state"] == "denied":
                 result.update(adb="adb", serial="DEMO")  # the page builds the command from these
             result["demo"] = True
+            result["scenes"] = list(demo.SCENES)
             result["pc"] = "192.168.1.50" if result["state"] == "ok" else None
-            DEMO_BODIES[scene] = json.dumps(result).encode()
+            DEMO_BODIES[scene] = answer(result)
         return DEMO_BODIES[scene]
 
 
 class Handler(BaseHTTPRequestHandler):
+    server_version = "pannello"
+
+    def version_string(self):
+        return "pannello"  # no Python version
+
     def do_GET(self):
         # Refuse other names for this address: a website could otherwise read
         # the log through the browser (DNS rebinding).
         if self.headers.get("Host") not in (f"localhost:{PORT}", f"127.0.0.1:{PORT}"):
             return self.send_error(403)
         url = urlsplit(self.path)
+        # A page of another site asking for the log: refuse.
+        fetch = self.headers.get("Sec-Fetch-Site")
+        if url.path.startswith("/api/") and fetch not in (None, "same-origin", "none"):
+            return self.send_error(403)
         if url.path in FILES:
             name, kind = FILES[url.path]
-            self.reply((HERE / name).read_bytes(), kind)
+            try:
+                body = (HERE / name).read_bytes()
+            except OSError:
+                return self.send_error(404)
+            self.reply(body, kind)
         elif url.path == "/api/eventi" and DEMO:
             scene = parse_qs(url.query).get("scena", [""])[0]
             self.reply(demo_body(scene), "application/json")
@@ -435,6 +505,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    do_HEAD = do_GET  # same answer, no body (see reply)
+
     def reply(self, body, kind):
         self.send_response(200)
         self.send_header("Content-Type", kind)
@@ -442,13 +514,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'self'; script-src 'self'; "
-            "connect-src 'self'; img-src data:",
+            "connect-src 'self'; img-src data:; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'",
         )
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def log_message(self, *args):
         pass

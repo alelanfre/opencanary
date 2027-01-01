@@ -102,7 +102,7 @@ main { max-width: 880px; margin: 0 auto; padding: 8px 16px 96px; }
 .sub .item { min-height: 48px; padding: 4px 16px; }
 .mark { display: flex; align-items: center; gap: 12px; padding: 8px 16px; color: var(--primary); font: 500 12px/16px Roboto, "Segoe UI", system-ui, sans-serif; }
 .mark::before, .mark::after { content: ""; flex: 1; height: 1px; background: var(--outline-var); }
-.demo { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--r-s); vertical-align: middle; background: var(--primary-c); color: var(--on-primary-c); font: 500 12px/20px Roboto, "Segoe UI", system-ui, sans-serif; }
+.demo { position: relative; display: inline-block; margin-left: 8px; padding: 0 8px; border: 0; border-radius: var(--r-s); vertical-align: middle; cursor: pointer; background: var(--primary-c); color: var(--on-primary-c); font: 500 12px/20px Roboto, "Segoe UI", system-ui, sans-serif; }
 .switch { position: relative; display: flex; align-items: center; width: 100%; min-height: 48px; padding: 8px 84px 8px 16px; text-align: left; font: 400 14px/20px Roboto, "Segoe UI", system-ui, sans-serif; color: var(--on); }
 .switch::before { content: ""; position: absolute; right: 16px; top: 50%; width: 52px; height: 32px; margin-top: -16px; border-radius: 16px; box-sizing: border-box; background: var(--high); box-shadow: inset 0 0 0 2px var(--outline); transition: background .2s; }
 .switch i { position: absolute; top: 50%; left: calc(100% - 60px); width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--outline); transition: all .2s; }
@@ -267,9 +267,9 @@ table.heat td.h4, .legend i.h4 { background: color-mix(in oklab, var(--primary) 
 .emptybox > svg { width: 56px; height: 56px; color: var(--outline); stroke-width: 1.6; }
 .emptybox b { font: 500 16px/24px Roboto, "Segoe UI", system-ui, sans-serif; color: var(--on); }
 .emptybox p { margin: 0; max-width: 40ch; }
-/* passi numerati nel riquadro in alto */
-ol.guide { margin: 12px 0 0; padding: 0 0 0 20px; line-height: 24px; }
-ol.guide li { min-height: 24px; padding-left: 4px; }
+/* passi numerati o puntati (ol o ul) nel riquadro in alto */
+.guide { margin: 12px 0 0; padding: 0 0 0 20px; line-height: 24px; }
+.guide li { min-height: 24px; margin: 4px 0; padding-left: 4px; }
 /* riga di impostazione */
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--outline-var); }
 .setting > div:first-child { flex: 1 1 200px; min-width: 0; }
@@ -291,6 +291,41 @@ ol.guide li { min-height: 24px; padding-left: 4px; }
 :root[data-density=compatta] .dot { width: 32px; height: 32px; }
 :root[data-density=compatta] .head { padding: 12px; }
 :root[data-density=compatta] .card { margin-bottom: 8px; }
+/* testo grande: tutta la pagina scala di circa il 115% */
+:root[data-text=grande] body { zoom: 1.15; }
+
+/* tabella dei dispositivi: scorre dentro il suo riquadro */
+.tablebox { overflow-x: auto; margin-top: 12px; }
+.datatable { width: 100%; border-collapse: collapse; font: 400 14px/20px Roboto, "Segoe UI", system-ui, sans-serif; color: var(--on); }
+.datatable caption { padding: 0 0 8px; text-align: left; color: var(--on-var); }
+.datatable th, .datatable td { padding: 8px 4px; border-bottom: 1px solid var(--outline-var); text-align: left; vertical-align: top; white-space: nowrap; }
+.datatable th[scope=row] { white-space: normal; overflow-wrap: anywhere; }
+/* finestra di ricerca azioni (Ctrl+K) */
+.palist { max-height: 50vh; overflow-y: auto; margin: 12px 0; }
+.palopt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-height: 44px; padding: 8px 16px; cursor: pointer; color: var(--on); }
+.palopt:hover { background: var(--high); }
+.palopt[aria-selected=true], .palopt.on { background: var(--primary-c); color: var(--on-primary-c); }
+/* grafico: colonne come elementi flessibili (non bottoni) */
+.bars .col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: stretch; color: var(--on-var); }
+/* barra di ripartizione per gravita' */
+.share { display: flex; height: 16px; margin: 0 0 12px; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--outline-var); }
+.share i { display: block; min-width: 0; }
+.share i.alto { background: var(--bar-alto); }
+.share i.medio { background: repeating-linear-gradient(45deg, var(--bar-medio) 0 3px, var(--low) 3px 6px); }
+.share i.basso { background: var(--bar-basso); }
+/* evidenziazione nei risultati di ricerca: tokens che cambiano con il tema */
+mark { padding: 0 2px; border-radius: 3px; background: var(--warn-c); color: var(--on-warn-c); }
+/* tag "In evidenza" */
+.tag.pin { background: var(--primary-c); color: var(--on-primary-c); }
+/* "Mentre non c'eri" */
+section.card:has(> h3) { padding: 16px; }
+section.card:has(> h3) > h3 { margin: 0 0 8px; font: 500 16px/24px Roboto, "Segoe UI", system-ui, sans-serif; color: var(--on); }
+section.card:has(> h3) > p { margin: 0 0 12px; font-size: 14px; line-height: 20px; color: var(--on-var); }
+/* avviso "il pannello e' stato aggiornato" */
+#update { margin: 0 0 12px; padding: 12px 16px; border-radius: var(--r-m); background: var(--primary-c); color: var(--on-primary-c); }
+#update .btn { color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+/* badge "Dimostrazione": ora un bottone, con area di tocco di 44px */
+.demo::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 
 [hidden] { display: none !important; }
 
@@ -328,6 +363,17 @@ ol.guide li { min-height: 24px; padding-left: 4px; }
 @media (max-width: 699.98px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Schermi di 320px: niente scorrimento orizzontale della pagina */
+@media (max-width: 359.98px) {
+  .bar > div { gap: 0; padding: 0 4px 0 8px; }
+  .bar .logo { display: none; }
+  .icon { width: 44px; height: 44px; }
+  main { padding-left: 8px; padding-right: 8px; }
+  .hero { padding: 16px; }
+  #find input[type=search] { min-width: 0; flex-basis: 100%; }
+  .seg { flex-wrap: wrap; border-radius: var(--r-m); }
+  .bars { gap: 1px; }
+}
 /* Desktop: fixed column on the left, side panel on the right */
 @media (min-width: 1100px) {
   body { padding-left: 96px; }
@@ -352,6 +398,12 @@ ol.guide li { min-height: 24px; padding-left: 4px; }
   .chip[aria-pressed=true] { border-width: 2px; }
   #tabs [aria-selected=true]::before { box-sizing: border-box; border: 2px solid CanvasText; }
   .bars .stack i, .legend i, meter, table.heat td, .setting .switch::before, .setting .switch i { forced-color-adjust: none; }
+  .palist, .demo, .tablebox, #update .btn { border: 1px solid CanvasText; }
+  .palopt[aria-selected=true], .palopt.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .share { box-shadow: inset 0 0 0 1px CanvasText; }
+  .share i, .palopt, mark { forced-color-adjust: none; }
+  mark { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; }
+  .datatable th, .datatable td { border-bottom: 1px solid CanvasText; }
 }
 /* Contrasto piu' alto richiesto dal sistema: linee separatrici piu' marcate */
 @media (prefers-contrast: more) {
@@ -360,7 +412,14 @@ ol.guide li { min-height: 24px; padding-left: 4px; }
 /* Stampa: sempre colori chiari, niente barre ne' finestre */
 @media print {
   :root, :root[data-theme=dark] { color-scheme: light !important; }
-  body, body.side { padding: 0 !important; background: #fff; color: #000; }
+  body, body.side { padding: 0 !important; background: #fff; color: #000; zoom: 1 !important; }
+  /* rapporto aperto nel pannello: si stampa solo lui, in bianco e nero */
+  body:has(#panel[open] [aria-label="Periodo del rapporto"]) > :not(#panel) { display: none !important; }
+  #panel[open]:has([aria-label="Periodo del rapporto"]) { visibility: visible !important; position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: auto !important; width: auto !important; max-width: none !important; max-height: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; overflow: visible !important; transform: none !important; background: #fff !important; color: #000 !important; }
+  #panel[open]:has([aria-label="Periodo del rapporto"])::backdrop { display: none; }
+  #panel[open]:has([aria-label="Periodo del rapporto"]) .pbody { padding: 0 !important; }
+  #panel[open]:has([aria-label="Periodo del rapporto"]) .phead, #panel[open]:has([aria-label="Periodo del rapporto"]) .pactions, #panel[open]:has([aria-label="Periodo del rapporto"]) .seg { display: none !important; }
+  #panel[open]:has([aria-label="Periodo del rapporto"]) * { background: transparent !important; color: #000 !important; box-shadow: none !important; }
   .bar, #tabs, #find, #active, #up, #top, #snack, .tip, .noprint, .hero .actions, .numbers:not([open]) { display: none !important; }
   .hero, .bars, .legend, .heat, .top { print-color-adjust: exact; }
   dialog { visibility: hidden !important; }

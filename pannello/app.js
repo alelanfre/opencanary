@@ -36,6 +36,9 @@ const ICONS = {
   up: 'M12 19V5M6 11l6-6 6 6',
   close: 'M6 6l12 12M18 6L6 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  pin: 'M9 3h6l-1 7 4 4H6l4-4zM12 14v7',
+  table: 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   belloff: 'M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7zM10 20.500h4M4 3l16 18',
 };
 const FAV = { good: '#2e7d32', warn: '#f9a825', bad: '#c62828', off: '#9e9e9e' };
@@ -61,6 +64,8 @@ const lastVisit = store.get('visit', null);  // newest event seen in the previou
 const open = new Set(), openGroups = new Set();
 let justOpened = null, arrived = new Set();  // what to animate once at the next render
 let favLevel = '';
+let pinMap = store.get('pins', {}), missedClosed = false, build0 = null;  // build0: the first build seen in this page
+const tabScroll = {};  // scroll position of each section, kept while the page is open
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -86,9 +91,9 @@ function day(t) {
   const d = new Date(t), now = new Date(), yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (d.toDateString() === now.toDateString()) return 'Oggi';
   if (d.toDateString() === yesterday.toDateString()) return 'Ieri';
-  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+  return isNaN(d) ? 'Data sconosciuta' : d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 }
-const when = t => day(t) === 'Oggi' ? 'oggi alle ' + clock(t) : day(t) === 'Ieri' ? 'ieri alle ' + clock(t) : 'il ' + day(t) + ' alle ' + clock(t);
+const when = t => isNaN(Date.parse(t)) && typeof t !== 'number' ? 'in data sconosciuta' : day(t) === 'Oggi' ? 'oggi alle ' + clock(t) : day(t) === 'Ieri' ? 'ieri alle ' + clock(t) : 'il ' + day(t) + ' alle ' + clock(t);
 const exact = t => isNaN(Date.parse(t)) ? 'ora sconosciuta' : new Date(t).toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function ago(t, short) {
   const m = Math.floor((Date.now() - Date.parse(t)) / 60000);
@@ -171,6 +176,7 @@ const ADVICE = {
 };
 const ADVICE_SHARE = 'Un computer ha provato a entrare nella finta condivisione file. Windows può inviare da solo il nome di chi lo usa appena si apre questo indirizzo, quindi controlla prima se è un dispositivo di casa. La password non è leggibile.';
 const ADVICE_RDP = 'Qualcuno ha inserito un nome utente e una password per entrare in Desktop remoto. La password viaggia protetta e non è leggibile.';
+const ADVICE_SCAN = 'Ha controllato quali porte di questo PC rispondono. Se non riconosci il dispositivo, scopri di chi è.';
 
 // ---- Navigation: one place changes `nav`, and the browser history follows.
 function go(change, replace) {
@@ -182,6 +188,7 @@ function go(change, replace) {
   else if (!replace) nav.depth = !before.views.length ? 1 : before.depth ? before.depth + 1 : 0;
   history[replace ? 'replaceState' : 'pushState'](nav, '');
   if (before.tab !== nav.tab || before.f !== nav.f) limit = 100;
+  if (before.f !== nav.f) delete tabScroll.history;  // another list: start from the top
   if (viewKey(before.views.at(-1)) !== viewKey(nav.views.at(-1))) reveal = null;
   render(); syncPanel();
 }
@@ -223,7 +230,8 @@ function step(e) {
   go({ views: [...nav.views.slice(0, -1), { ...nav.views.at(-1), id: e.id }] }, true);
   $('panel').scrollTop = 0;
 }
-const VIEWS = { event: eventView, device: deviceView, top: topView, glossary: glossaryView, settings: settingsView, status: statusView, shortcuts: shortcutsView, alerts: alertsView };
+const VIEWS = { event: eventView, device: deviceView, top: topView, glossary: glossaryView, settings: settingsView, status: statusView, shortcuts: shortcutsView, alerts: alertsView,
+  table: tableView, report: reportView, faq: faqView, wizard: wizardView, practice: practiceView, news: newsView, scenes: scenesView };
 function renderPanel() {
   near = null;
   let body = null;
@@ -331,8 +339,10 @@ function eventView(v) {
   const dl = el('dl'), share = e.service === 'Condivisione file', show = shownPw(v), device = { type: 'device', ip: e.source };
   field(dl, 'Quando', timeEl(e.time), { tech: exact(e.time) });
   field(dl, 'Da', e.source ? keyed(button('term', () => openPanel(device, true), label(e.source)), 'p-dev') : label(e.source), { copy: e.source, tech: label(e.source).includes(e.source) ? null : e.source });
-  const word = e.service.startsWith('Porta ') ? 'porta' : e.service;
+  const word = e.service.startsWith('Porta ') ? 'porta' : e.service === 'Scansione di porte' ? 'scansione' : e.service;
   field(dl, 'Servizio', GLOSSARY.some(([w]) => w.toLowerCase() === word.toLowerCase()) ? term(word, e.service) : e.service);
+  field(dl, 'Porte provate', e.ports);  // ignored when the event has no ports
+  if (e.port != null) field(dl, 'Porta', e.port, { mono: true });
   field(dl, 'Utente provato', e.user, { mono: true, copy: e.user });
   field(dl, 'Computer', e.device, { mono: true, copy: e.device });
   if (e.password != null) field(dl, 'Password provata', el('span', '', show ? e.password || '(vuota)' : '••••••••', ' ', showPw ? null : act('reveal', show ? 'Nascondi' : 'Mostra', () => toggleReveal(v))), { mono: true });
@@ -341,12 +351,13 @@ function eventView(v) {
   return [panelTitle(glyph(e), e.what),
     usesMyName(e) ? el('div', 'warnbox', 'Il nome utente provato è uno dei tuoi. ' + (share ? 'Se è un tuo dispositivo, Windows può averlo inviato da solo.' : 'Chi lo ha scritto potrebbe conoscerti.')) : null,
     dl, el('h3', '', 'Cosa significa'),
-    el('p', '', share && e.level === 'alto' ? ADVICE_SHARE : e.service === 'Desktop remoto' && e.level === 'alto' ? ADVICE_RDP : ADVICE[e.level]),
+    el('p', '', share && e.level === 'alto' ? ADVICE_SHARE : e.service === 'Desktop remoto' && e.level === 'alto' ? ADVICE_RDP : e.service === 'Scansione di porte' ? ADVICE_SCAN : ADVICE[e.level]),
     el('p', 'tech', service(e.service).text),
     el('h3', '', 'Cosa fare'), stepsList(e.source, [e]),
     el('div', 'pactions', e.source ? act('device', 'Scheda del dispositivo', () => openPanel(device, true)) : null, e.source ? allEvents(e.source) : null,
       e.user && !mine(e) && !usesMyName(e) ? act('myname', 'È un mio nome utente', () => { const before = myNames; saveMyNames([...myNames, clean(e.user).slice(0, 60)]); undoable('Aggiunto ai tuoi nomi', () => saveMyNames(before)); }) : null,
-      mine(e) ? null : routerLink(), act('words', 'Parole tecniche', () => openPanel({ type: 'glossary' }, true)))];
+      mine(e) ? null : routerLink(), act('copyevent', 'Copia evento', () => copy(eventText(data.events.find(x => x.id === e.id) ?? e), 'Evento copiato')),
+      act('words', 'Parole tecniche', () => openPanel({ type: 'glossary' }, true)))];
 }
 const openEvent = e => openPanel({ type: 'event', id: e.id, list: nav.tab === 'history' ? 'history' : 'device' });
 
@@ -365,6 +376,7 @@ function mostTried(evs, v) {
   const users = tally(evs.filter(e => e.user).map(e => e.user)), words = tally(evs.filter(e => e.password != null).map(e => e.password)), show = shownPw(v);
   const rest = rows => rows.length > 10 ? el('p', 'tech', 'E altri ' + (rows.length - 10) + '.') : null;
   return [users.length ? el('h3', '', 'Nomi utente più provati') : null, users.length ? topList(users, x => x) : null, rest(users),
+    ...credentialNotes(evs),
     words.length ? el('h3', '', 'Password più provate') : null, words.length ? topList(words, x => show ? x || '(vuota)' : '••••••••') : null, rest(words),
     words.length && !showPw ? el('div', 'pactions', act('reveal', show ? 'Nascondi le password' : 'Mostra le password', () => toggleReveal(v))) : null];
 }
@@ -379,6 +391,13 @@ function report(ip, evs) {
     'Servizi toccati: ' + some(set(e => e.service)),
     users.length ? 'Nomi utente provati: ' + some(users) : null, devices.length ? 'Nome del computer (può essere falso): ' + some(devices) : null,
     words ? 'Password provate: ' + words + ' (non incluse)' : null].filter(Boolean).join('\n');
+}
+// The event as plain text for a message: the password itself is never included.
+function eventText(e) {
+  const t = x => clean(x ?? ''), program = programName(e.client);
+  return ['Evento: ' + t(e.what), 'Quando: ' + exact(e.time), 'Dispositivo: ' + t(label(e.source)) + (e.source ? ' (' + t(e.source) + ')' : ''), 'Servizio: ' + t(e.service),
+    e.port != null ? 'Porta: ' + t(e.port) : null, e.user ? 'Utente provato: ' + t(e.user) : null, e.device ? 'Computer: ' + t(e.device) : null,
+    e.client ? 'Programma: ' + t(program ?? e.client) : null, 'Password provata: ' + (e.password != null ? 'sì' : 'no')].filter(Boolean).join('\n');
 }
 function deviceView(v) {
   const ip = v.ip, evs = ofDevice(ip), own = ip === data.pc, dl = el('dl');
@@ -396,10 +415,13 @@ function deviceView(v) {
   return [panelTitle(typeIcon(ip), label(ip)), el('p', '', summary(evs, ip) + '.'),
     evs.some(usesMyName) ? el('div', 'warnbox', 'Ha provato un nome utente che è tuo.') : null,
     Object.hasOwn(noteMap, ip) ? el('div', 'quote', noteMap[ip]) : null, dl,
+    ...deviceInsight(ip, evs),
     guess && !own && !Object.hasOwn(names, ip) ? el('p', 'tech', 'Dice di chiamarsi «' + guess + '». Il nome lo sceglie lui: può essere falso.') : null,
     el('div', 'pactions', act('name', Object.hasOwn(names, ip) ? 'Cambia nome e tipo' : 'Dai un nome', () => rename(ip)),
       act('note', Object.hasOwn(noteMap, ip) ? 'Cambia nota' : 'Scrivi una nota', () => editNote(ip)),
-      own ? null : act('known', known(ip) ? 'Non lo conosco più' : 'Lo conosco', () => toggleKnown(ip)), allEvents(ip),
+      own ? null : act('known', known(ip) ? 'Non lo conosco più' : 'Lo conosco', () => toggleKnown(ip)),
+      own ? null : act('pin', pinned(ip) ? 'Togli dall’evidenza' : 'Metti in evidenza', () => togglePin(ip)), allEvents(ip),
+      act('exportdevice', 'Esporta i suoi eventi', () => exportDevice(ip)),
       act('report', 'Copia riassunto', () => copy(report(ip, ofDevice(ip)), 'Riassunto copiato, senza password')), own ? null : routerLink()),
     el('h3', '', 'Cosa fare'), stepsList(ip, evs), ...mostTried(evs, v)];
 }
@@ -467,6 +489,13 @@ function toggleKnown(ip) {
   setKnown(ip, !was); render();
   undoable(was ? 'Non è più tra i conosciuti' : 'Segnato come conosciuto', () => setKnown(ip, was));
 }
+const pinned = ip => !!ip && Object.hasOwn(pinMap ?? {}, ip) && !!pinMap[ip];
+function togglePin(ip) {
+  pinMap ??= {};
+  if (pinned(ip)) delete pinMap[ip]; else pinMap[ip] = true;
+  store.set('pins', pinMap); render();
+  snack(pinned(ip) ? 'Messo in evidenza' : 'Tolto dall’evidenza');
+}
 // Marks the events seen so far of these devices only: the others keep their warning.
 function markSeen(ips) {
   const before = { ...seenBy };
@@ -505,7 +534,7 @@ function renderHero() {
     const rn = news.filter(e => tones.get(e.source) === 'red'), single = reds.length === 1 ? reds[0] : null;
     const scanNow = single !== null && source(single).scan != null && source(single).scan > seenOf(single);
     return hero('bad', 'alert', single !== null ? label(single) + ' ha provato a entrare' : reds.length + ' dispositivi hanno provato a entrare',
-      summary(rn, single, true) + ', l’ultima volta ' + when(rn[0].time) + '. ' + (rn.some(usesMyName) ? 'Tra i nomi provati c’è uno dei tuoi. ' : '') + (scanNow ? 'Ha anche provato molti servizi in pochi secondi. ' : '')
+      summary(rn, single, true) + ', l’ultima volta ' + when(rn[0].time) + '. ' + (rn.some(usesMyName) ? 'Tra i nomi provati c’è uno dei tuoi. ' : '') + (scanNow ? 'Ha anche provato molte porte o molti servizi in poco tempo. ' : '')
       + (single !== null && known(single) ? 'Lo conosci, ma non dovrebbe provare ad accedere: potrebbe essere infetto.' : 'Controlla se riconosci ' + (single !== null ? 'questo dispositivo.' : 'questi dispositivi.')),
       button('btn filled', openHot, single !== null ? 'Vedi cosa ha fatto' : 'Vedi cosa hanno fatto'), button('btn text', () => markSeen(reds), 'Ho controllato'));
   }
@@ -542,7 +571,7 @@ function item(e, withSource) {
   if (e.user != null) parts.push('utente «' + (e.user || 'vuoto').slice(0, 60) + '»');
   if (e.password != null && showPw) parts.push('password «' + (e.password || 'vuota').slice(0, 60) + '»');
   const b = button('item ' + e.level + (nav.views.at(-1)?.id === e.id ? ' sel' : ''), () => openEvent(e), el('span', 'dot', icon(glyph(e))),
-    el('span', 'main', el('b', '', e.what), withSource ? el('span', 'tag ' + e.level, TAG[e.level]) : null, el('span', '', parts.join(' · ')), withSource ? el('span', '', who(e.source), label(e.source)) : null),
+    el('span', 'main', el('b', '', e.what), withSource ? el('span', 'tag ' + e.level, TAG[e.level]) : null, el('span', '', ...highlight(parts.join(' · '))), withSource ? el('span', '', who(e.source), ...highlight(label(e.source))) : null),
     el('span', 'end', timeEl(e.time, withSource)));
   b.dataset.key = 'e' + e.id;
   return b;
@@ -565,7 +594,7 @@ function card(ip, es) {
   const expanded = open.has(ip), own = mine(es[0]), news = es.filter(fresh), t = tone(news), s = source(ip);
   const services = [...new Set(es.map(e => e.service))].join(', ');
   const worst = es.some(e => e.level === 'alto') ? 'alto' : es.some(e => e.level === 'medio') ? 'medio' : 'basso';
-  const tags = el('span', 'tags', el('span', 'tag ' + worst, TAG[worst]), known(ip) ? el('span', 'tag known', 'Conosciuto') : null,
+  const tags = el('span', 'tags', el('span', 'tag ' + worst, TAG[worst]), known(ip) ? el('span', 'tag known', 'Conosciuto') : null, pinned(ip) ? el('span', 'tag pin', 'In evidenza') : null,
     es.some(usesMyName) ? el('span', 'tag alto', 'Usa un tuo nome') : null,
     !own && s.automatic != null ? el('span', 'tag alto', 'Attacco automatico') : null, !own && s.scan != null ? el('span', 'tag medio', 'Scansione') : null);
   const head = button('head', () => { if (expanded) open.delete(ip); else { open.add(ip); justOpened = 'd' + ip; } render(); },
@@ -582,20 +611,38 @@ function card(ip, es) {
       keyed(button('btn text', () => openPanel({ type: 'device', ip }), 'Scheda del dispositivo'), 's' + ip),
       keyed(button('btn text', () => rename(ip), Object.hasOwn(names, ip) ? 'Cambia nome' : 'Dai un nome'), 'r' + ip),
       own ? null : keyed(button('btn text', () => toggleKnown(ip), known(ip) ? 'Non lo conosco più' : 'Lo conosco'), 'k' + ip),
+      own ? null : keyed(button('btn text', () => togglePin(ip), pinned(ip) ? 'Togli dall’evidenza' : 'Metti in evidenza'), 'pin' + ip),
       !own && news.length ? keyed(button('btn text', () => markSeen([ip]), 'Ho controllato'), 'c' + ip) : null) : null;
     const notes = [ip && Object.hasOwn(noteMap, ip) ? el('p', 'note', 'Nota: ' + noteMap[ip]) : null, ip && ip === data.router ? el('p', 'note', ROUTER_NOTE) : null,
       !own && s.automatic != null ? el('p', 'note', 'Troppi tentativi e troppo veloci per una persona: è un ', term('attacco automatico'), '.') : null,
-      !own && s.scan != null ? el('p', 'note', 'Ha provato molti servizi diversi in meno di un minuto: è una ', term('scansione'), ', cerca un punto debole.') : null];
+      !own && s.scan != null ? el('p', 'note', 'Ha provato molte porte o molti servizi in poco tempo: è una ', term('scansione'), ', cerca un punto debole.') : null];
     out.append(el('div', 'inner', tools, ...notes, ...groups.slice(0, 50).flatMap(g => rowNodes(g, false)),
       groups.length > 50 ? el('p', 'empty', 'Mostro gli ultimi 50 di ' + groups.length + '. Gli altri sono nella cronologia.') : null));
   }
   return out;
 }
+// After the last visit: what other devices did since then. Closing it lasts until the page is reloaded.
+function missedCard() {
+  const news = !missedClosed && lastVisit ? data.events.filter(e => e.time > lastVisit && !mine(e)) : [];
+  if (!news.length) return null;
+  const devs = new Set(news.map(e => e.source)).size, logins = news.filter(e => e.level === 'alto').length;
+  return el('section', 'card', el('h3', '', 'Mentre non c’eri'),
+    el('p', '', count(news.length, 'evento', 'eventi') + ' da ' + count(devs, 'dispositivo', 'dispositivi') + ', di cui ' + count(logins, 'tentativo di accesso', 'tentativi di accesso') + ', dall’ultima visita.'),
+    el('div', 'pactions', keyed(button('btn text', () => go({ tab: 'history', f: { ...NO_FILTER, ip: data.pc ? 'altri' : '' } }), 'Vedi'), 'missed-see'),
+      keyed(button('btn text', () => { missedClosed = true; render(); }, 'Chiudi'), 'missed-close')));
+}
+// Shown above the page when the panel has been updated: a reload brings the new version.
+function updateNotice() {
+  if ($('update')) return;
+  const box = el('div', 'note', 'Il pannello è stato aggiornato. ', keyed(button('btn text', () => location.reload(), 'Ricarica'), 'upd-reload'));
+  box.id = 'update';
+  $('view').before(box);
+}
 function devices() {
   const evs = shown();
   const list = [...byDevice(evs)].map(([ip, es]) => ({ ip, es, rank: rankOf(es) }))
-    .sort((a, b) => a.rank - b.rank || (a.es[0].time < b.es[0].time ? 1 : -1));
-  const out = [switchRow()];
+    .sort((a, b) => a.rank - b.rank || (+pinned(b.ip) - +pinned(a.ip)) || (a.es[0].time < b.es[0].time ? 1 : -1));
+  const out = [missedCard(), switchRow(), el('div', 'tools noprint', keyed(button('btn text', () => openPanel({ type: 'table' }), 'Vedi come tabella'), 'table'))];
   for (const x of list.filter(x => !mine(x.es[0]))) out.push(card(x.ip, x.es));
   if (!evs.length) out.push(emptyBox('shield', 'Nessuna visita', 'Nessuno si è ancora collegato all’honeypot. Quando succede, lo trovi qui.'));
   const own = list.find(x => mine(x.es[0]));
@@ -672,7 +719,7 @@ for (const k of ['period', 'ip', 'level', 'service']) $('f-' + k).onchange = () 
 
 function historyView() {
   const rows = historyRows(), groups = grouped(rows);
-  const out = [nav.f.ip ? null : switchRow(), el('div', 'tools noprint', keyed(button('btn text', () => openPanel({ type: 'top' }), 'Nomi e password più provati'), 'top'),
+  const out = [nav.f.ip ? null : switchRow(), ...filterBar(), el('div', 'tools noprint', keyed(button('btn text', () => openPanel({ type: 'top' }), 'Nomi e password più provati'), 'top'),
     keyed(button('btn text', exportCsv, 'Esporta per Excel'), 'csv'), keyed(button('btn text', () => openPanel({ type: 'glossary' }), 'Parole tecniche'), 'words'))];
   if (!rows.length) out.push(data.events.length ? emptyBox('search', 'Nessun evento trovato', 'Prova a togliere un filtro o a cercare una parola più breve.') : emptyBox('shield', 'Cronologia vuota', 'Quando qualcuno tocca l’honeypot, l’evento compare qui.'));
   // The separator only makes sense when there are both new and already seen rows.
@@ -712,10 +759,11 @@ function summaryView() {
     stat(logins, logins === 1 ? 'tentativo di accesso' : 'tentativi di accesso'), quiet === null ? stat('–', 'nessun tentativo nel registro') : stat(quiet, quiet === 1 ? 'giorno senza tentativi' : 'giorni senza tentativi')),
   el('p', 'note', 'Le prove fatte da questo PC non sono contate. Tocca una barra o una casella per vedere gli eventi.')];
   if (!evs.length) return [...out, emptyBox('chart', 'Ancora nessun dato', 'I grafici compaiono quando un altro dispositivo tocca l’honeypot.')];
-  out.push(box('Ultimi 14 giorni', el('p', '', weekWords(evs, now, data.events.at(-1)?.time ?? null)), barsChart(dayStats(evs, now), key => see({ day: key }))),
+  out.push(box('Ultimi ' + barDays() + ' giorni', el('p', '', weekWords(evs, now, data.events.at(-1)?.time ?? null)), barsChart(dayStats(evs, now, barDays()), key => see({ day: key })), barDaysChoice()),
+    box('Ultime 12 settimane', el('p', '', peakWords(evs, now)), weeksChart(evs, now), shareBar(evs)),
     box('Servizi più toccati', servicesChart(evs, name => see({ service: name }))),
     box('A che ora succede, negli ultimi 30 giorni', heatChart(heatStats(evs, now), (dow, hour) => see({ period: '30', dow, hour }))),
-    el('div', 'tools noprint', keyed(button('btn text', () => print(), 'Stampa il riepilogo'), 'print'), keyed(button('btn text', () => openPanel({ type: 'top' }), 'Nomi e password più provati'), 'top')));
+    el('div', 'tools noprint', keyed(button('btn text', () => print(), 'Stampa il riepilogo'), 'print'), keyed(button('btn text', () => openPanel({ type: 'report' }), 'Prepara un rapporto'), 'makereport'), keyed(button('btn text', () => openPanel({ type: 'top' }), 'Nomi e password più provati'), 'top')));
   return out;
 }
 function switchRow() {
@@ -750,7 +798,8 @@ function once(key, cls) {
 }
 function render() {
   if (!data) return;
-  const focused = document.activeElement, key = focused?.dataset?.key;
+  const focused = document.activeElement, key = focused?.dataset?.key, switched = render.tab !== nav.tab;
+  if (switched && render.tab) tabScroll[render.tab] = scrollY;  // the old section is still on screen
   renderPanel();
   if (load.ok) renderHero();  // otherwise the box says how to connect again
   for (const t in TABS) { const b = $('tab-' + t); b.setAttribute('aria-selected', t === nav.tab); b.tabIndex = t === nav.tab ? 0 : -1; }
@@ -763,6 +812,7 @@ function render() {
   }
   render.tab = nav.tab;
   refreshTimes(); patch($('view'), kids);
+  if (switched) scrollTo(0, tabScroll[nav.tab] ?? 0);
   atEnd.disconnect();
   const end = document.querySelector('[data-key=more]');
   if (end) atEnd.observe(end);
@@ -783,6 +833,7 @@ function alertUser() {
   if (news.length) $('news').textContent = count(news.length, 'nuovo evento', 'nuovi eventi') + ' da ' + label(news[0].source) + ': ' + news[0].what;
   const [ip, es, t] = hot.find(x => x[2] === 'red') ?? hot[0] ?? [];
   if (!es) return;
+  if (alertsPaused()) return;
   if (t === 'red' && sound) beep();
   if (!notify || (t !== 'red' && alertLevel === 'red') || Notification.permission !== 'granted') return;
   const id = es[0].id;
@@ -836,6 +887,7 @@ async function load() {
 function receive(next) {
   $('demo').hidden = !(next.demo || (data?.demo && next.state !== 'ok'));
   $('skeleton').hidden = true;
+  if (next.build) { build0 ??= next.build; if (next.build !== build0) updateNotice(); }
   const wasOk = load.ok, today = new Date().toDateString(), changed = load.last !== next.state;
   load.ok = next.state === 'ok'; load.last = next.state;
   if (load.ok) {
@@ -862,7 +914,7 @@ function receive(next) {
 
 for (const t in TABS) {
   $('tab-' + t).replaceChildren(icon(TABS[t][0]), el('span', '', TABS[t][1]));
-  $('tab-' + t).onclick = () => { if (nav.tab !== t) { go({ tab: t }); scrollTo(0, 0); } };
+  $('tab-' + t).onclick = () => { if (nav.tab !== t) go({ tab: t }); };
 }
 $('tabs').onkeydown = e => {
   const list = Object.keys(TABS), i = list.indexOf(nav.tab);
@@ -872,6 +924,7 @@ $('tabs').onkeydown = e => {
   go({ tab: list.at(to % list.length) }, true); $('tab-' + nav.tab).focus();
 };
 addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && data && !$('dialog').open) { e.preventDefault(); return openPalette(); }
   if (e.ctrlKey || e.altKey || e.metaKey || !data || $('dialog').open || $('panel').matches(':modal') || e.target.matches?.('input, textarea, select')) return;
   const t = Object.keys(TABS)[Number(e.key) - 1];
   if (t) go({ tab: t }, nav.tab === t);
@@ -888,6 +941,9 @@ $('gear').replaceChildren(icon('gear')); $('gear').title = 'Impostazioni'; $('ge
 const openIfReady = type => data ? openPanel({ type }) : snack('Si apre appena la scheda risponde');
 $('gear').onclick = () => openIfReady('settings');
 $('state').onclick = () => openIfReady('status');
+$('demo').onclick = () => openIfReady('scenes');
+$('cmd').replaceChildren(icon('search')); $('cmd').title = 'Cerca un’azione (Ctrl+K)'; $('cmd').setAttribute('aria-label', 'Cerca un’azione');
+$('cmd').onclick = () => data ? openPalette() : snack('Si apre appena la scheda risponde');
 $('up').append(icon('up')); $('up').title = 'Torna su'; $('up').setAttribute('aria-label', 'Torna su');
 $('up').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); $('tab-' + nav.tab).focus({ preventScroll: true }); };
 addEventListener('scroll', () => { $('bar').classList.toggle('scrolled', scrollY > 0); $('up').hidden = scrollY < 800; }, { passive: true });

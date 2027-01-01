@@ -4,11 +4,15 @@ Una pagina sul tuo PC che mostra in modo leggibile chi si è collegato all'honey
 
 Fa parte di un fork non ufficiale di [OpenCanary](https://github.com/thinkst/opencanary): nel progetto originale il pannello non c'è.
 
+Le novità di questa versione sono elencate in [NOVITA.md](NOVITA.md).
+
 ## Aprirlo
 
 1. Collega la scheda al PC con il cavo USB, oppure prepara la [lettura via Wi-Fi](#leggere-via-wi-fi).
 2. Fai doppio clic su `avvia.cmd`: il browser si apre su <http://localhost:8765>.
 3. Per chiuderlo, chiudi la finestra nera.
+
+Per aprirlo da solo quando accedi a Windows, fai doppio clic su `avvio-automatico.cmd`: la finestra nera parte ridotta a icona. Un altro doppio clic lo spegne. Se sposti la cartella del progetto, spegnilo prima e riaccendilo dopo.
 
 La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 
@@ -21,6 +25,7 @@ La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 - **Riepilogo**: quattro numeri, gli ultimi 14 giorni, i servizi più toccati e le ore in cui succede. Le prove di questo PC non sono contate. Tocca una barra o una casella per vedere quegli eventi. Si può stampare.
 - Gli eventi uguali e vicini stanno in una riga sola ("40 tentativi in 2 minuti"): toccala per vederli tutti.
 - Tocca un evento per leggere cosa significa e cosa fare, con i passi da spuntare. Su schermi grandi i dettagli si aprono a lato; le frecce passano all'evento prima o dopo, Esc chiude.
+- **Scansione di porte**: compare quando un dispositivo prova più porte per scoprire quali sono aperte, se hai attivato `raspberry/scansioni.sh` sulla scheda.
 - **Scheda del dispositivo**: primo e ultimo contatto, servizi toccati, nomi e password più provati. Qui scegli nome e tipo, scrivi una nota e copi un riassunto da inviare (senza password).
 - **I miei nomi utente**: indica i nomi che usi davvero e la pagina ti segnala chi ne prova uno.
 - **Parole tecniche**: un breve glossario, che si apre anche dalle parole sottolineate a puntini.
@@ -29,6 +34,14 @@ La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 - **Impostazioni** (icona con i cursori in alto): tema, righe comode o compatte, quando avvisare, suono, prova dell'avviso, dispositivi conosciuti, copia di sicurezza.
 - Tocca lo stato in alto per sapere se la scheda è collegata e quando è stata letta l'ultima volta. Se si scollega, restano visibili gli ultimi dati con i passi per ricollegarla.
 - Il tasto Indietro del browser chiude i dettagli e annulla i filtri. Premi `?` per le scorciatoie da tastiera.
+- **Ctrl+K** (o la lente in alto) apre una casella per cercare pagine, impostazioni, filtri e dispositivi. Con le frecce scegli, Invio apre, Esc chiude.
+- **Tabella dei dispositivi**: da Dispositivi, «Vedi come tabella». Si ordina toccando l'intestazione, si filtra con «Cerca un dispositivo» e si esporta con «Esporta la tabella per Excel» (CSV, senza password).
+- **Rapporto**: eventi, dispositivi e tentativi di un periodo, confrontati con quello precedente. Si copia come testo o si salva come file. Le prove di questo PC non ci sono.
+- **Filtri rapidi** sopra la cronologia: tentativi di oggi, ultimi 7 giorni senza il tuo PC, solo il Desktop remoto. Puoi salvare i tuoi filtri con un nome breve.
+- **In evidenza**: tieni in cima un dispositivo dello stesso livello di allarme.
+- **Mentre non c'eri**: alla riapertura, un riquadro riassume i nuovi eventi degli altri dispositivi, con «Vedi» e «Chiudi».
+- **Copia evento**, nei dettagli di un evento: copia un testo pronto da inviare, senza mai la password. Nei dettagli c'è anche la porta usata.
+- **Silenzia per un'ora** e **Ore silenziose** (nelle impostazioni): niente suono né avvisi nelle ore che scegli.
 
 Gli eventi di questo PC non fanno scattare l'allarme, perché di solito sono prove tue: stanno in fondo, sotto "Le tue prove", e puoi nasconderli.
 
@@ -67,6 +80,34 @@ Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti An
 
 ## Dimostrazione
 
-`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`, `senza-wifi`.
+`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `scansione`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`, `senza-wifi`, e le nuove `lento` (un dispositivo prova ogni poche ore, per giorni), `rientro` (un PC torna dopo 12 giorni di silenzio), `ostile` (testi e orari strani, che non devono rompere la pagina) e `spento` (il registro c'è, ma il servizio è fermo).
 
-Test: `python -m unittest` dentro questa cartella.
+## File .cmd
+
+Doppio clic, sul PC Windows:
+
+| File | Cosa fa |
+|------|---------|
+| `avvia.cmd` | Apre il pannello. |
+| `avvio-automatico.cmd` | Lo avvia da solo all'accesso a Windows. Un altro doppio clic lo spegne. |
+| `collega-wifi.cmd` | Prepara la lettura via Wi-Fi (chiede la password della scheda). |
+| `attiva-scansioni.cmd` | Attiva il rilevamento delle scansioni di porte e aggiorna la lettura via Wi-Fi, con un solo comando e una sola password. |
+| `controlla.cmd` | Controlla la scheda senza password: cavo, honeypot, Wi-Fi, scansioni. Dice anche se il comando di lettura è vecchio. |
+
+## Se qualcosa non va
+
+| Problema | Cosa fare |
+|----------|-----------|
+| La scheda non risponde | Collega il cavo USB dati, aspetta un minuto, prova un'altra porta USB. |
+| Non risponde via Wi-Fi | Controlla che la scheda sia accesa e che PC e scheda usino lo stesso Wi-Fi. Se non basta, collega il cavo: il pannello impara il nuovo indirizzo. |
+| «Il PC non è ancora autorizzato» | Scollega e ricollega il cavo USB. Se resta, riavvia la scheda. |
+| «Manca il programma di collegamento» | Installa Arduino App Lab, poi riapri il pannello. |
+| «Serve autorizzare il pannello» | Incolla in PowerShell il comando che compare, scrivi la password della scheda. |
+| Il pannello è chiuso | Riapri `avvia.cmd`. |
+| Le scansioni non compaiono | Esegui `attiva-scansioni.cmd`. Con `controlla.cmd` vedi se il rilevamento è attivo. |
+| La lettura via Wi-Fi è «da aggiornare» | Esegui `collega-wifi.cmd`. |
+| Compare «Il pannello è stato aggiornato» | Premi «Ricarica». |
+
+Per i casi più comuni, la pagina mostra gli stessi passi nel riquadro di stato in alto.
+
+Test: `python -m unittest` dentro questa cartella. I test della pagina (JavaScript) richiedono Node: se Node non è installato, vengono saltati.

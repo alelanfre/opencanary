@@ -34,6 +34,10 @@ const SERVICES = {
   'Porta 445': {
     icon: 'folder',
     text: 'È la porta moderna di Windows per la condivisione di file. È molto cercata da chi attacca, perché viene controllata in automatico da molti programmi che girano su Internet.'
+  },
+  'Scansione di porte': {
+    icon: 'search',
+    text: 'Ha provato molte porte per vedere quali rispondono. Di solito è il primo passo di chi cerca un punto debole. Può farlo anche un programma che elenca i dispositivi di casa.'
   }
 };
 
@@ -143,6 +147,14 @@ function programName(client) {
 
 // Step-by-step help shown when the panel cannot read the honeypot board.
 const GUIDE = {
+  'failed': {
+    title: 'Il pannello non riesce a leggere gli eventi',
+    steps: [
+      'La scheda può funzionare lo stesso: il problema è nel programma su questo PC.',
+      'Chiudi la finestra nera del pannello e riaprilo con avvia.cmd.',
+      'Se succede ancora, lancia controlla.cmd: dice che cosa non va.'
+    ]
+  },
   'disconnected': {
     title: 'La scheda non risponde',
     steps: [
