@@ -4,6 +4,7 @@ Started by canary-scansioni.service (see scansioni.sh). Reads the kernel log
 from journalctl, writes one JSON line per scan. Standard library only.
 """
 
+import ipaddress
 import json
 import logging
 import os
@@ -124,8 +125,31 @@ class Log(RotatingFileHandler):
             print("Errore: impossibile scrivere nel registro delle scansioni (disco pieno?). Il servizio continua.", file=sys.stderr)
 
 
-def write(log, ready):
+def ignored(path):
+    """The networks of ip.ignorelist, the addresses the owner does not want in the log."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            listed = json.load(f).get("ip.ignorelist")
+    except (OSError, ValueError, AttributeError):
+        return []  # better a scan too many than one lost
+    found = []
+    for item in listed if isinstance(listed, list) else []:
+        try:
+            found.append(ipaddress.ip_network(str(item), strict=False))
+        except ValueError:
+            pass
+    return found
+
+
+def write(log, ready, conf=CONF):
+    # Read at each scan: a change of the list needs no restart.
+    skip = ignored(conf) if ready else []
     for kind, source, ports, seconds in ready:
+        try:
+            if any(ipaddress.ip_address(source) in network for network in skip):
+                continue
+        except ValueError:
+            pass  # not an address: written as it is
         log.info(event(kind, source, ports, seconds, datetime.now(timezone.utc)))
 
 

@@ -385,6 +385,28 @@ class HttpTest(unittest.TestCase):
         self.assertEqual((status, result["state"], result["demo"], result["pc"]), (200, "ok", True, "192.168.1.50"))
 
 
+class CutLog(unittest.TestCase):
+    """The page must say so when `tail` left older lines out."""
+
+    def full(self, lines):
+        return parse_output("@@service active\n@@ip \n@@log\n" + "\n".join(lines) + "\n")["full"]
+
+    def test_lines_are_counted_before_they_become_rows(self):
+        login = json.dumps({"logtype": 4002, "utc_time": "2026-12-30 21:00:00.000000", "src_host": "10.0.0.9", "src_port": 1, "logdata": {}})
+        opened = json.dumps({"logtype": 4000, "utc_time": "2026-12-30 20:59:00.000000", "src_host": "10.0.0.9", "src_port": 1, "logdata": {}})
+        self.assertTrue(self.full([opened, login] * 2500))
+        self.assertFalse(self.full([login] * 4999))
+
+    def test_scans_have_their_own_limit(self):
+        scan = json.dumps({"logtype": 99010, "utc_time": "2026-12-30 21:00:00.000000", "src_host": "10.0.0.9", "logdata": {}})
+        self.assertTrue(self.full([scan] * 1000))
+        self.assertFalse(self.full([scan] * 999))
+
+    def test_limits_are_those_of_the_command(self):
+        self.assertIn(f"-n {pannello.FULL} /var/log/canary/", pannello.REMOTE)
+        self.assertIn(f"-n {pannello.FULL_SCANS} /var/log/canary-scansioni/", pannello.REMOTE)
+
+
 if __name__ == "__main__":
     unittest.main()
 

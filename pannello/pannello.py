@@ -54,6 +54,8 @@ FILES = {
     "/aiuto.js": ("aiuto.js", "text/javascript; charset=utf-8"),
 }
 
+# What `tail` in REMOTE takes from each file: events of the honeypot, port scans.
+FULL, FULL_SCANS = 5000, 1000
 # `tail` caps what we transfer; rotated files come first or last, we sort later.
 REMOTE = (
     "[ -d /etc/opencanaryd ] || exit;"  # another device, such as a phone
@@ -377,6 +379,13 @@ def analyse(rows):
     return sources
 
 
+def was_cut(lines):
+    """True when `tail` may have left older lines out. Counts the lines as read: several of
+    them can become one row. A rotated file is always longer than what `tail` takes."""
+    scans = sum('"logtype": 99010' in line for line in lines)
+    return len(lines) - scans >= FULL or scans >= FULL_SCANS
+
+
 def parse_output(output):
     head, sep, log = output.partition("@@log\n")
     result = {"service": None, "ip": None, "router": None, "events": [], "sources": {}}
@@ -390,7 +399,9 @@ def parse_output(output):
         result["state"] = "denied"
     else:
         result["state"] = "ok"
-        result["events"] = parse_events(log.splitlines())
+        lines = log.splitlines()
+        result["events"] = parse_events(lines)
+        result["full"] = was_cut(lines)
         result["sources"] = analyse(result["events"])
         result.update(segnali.add_signals(result["events"], result["sources"], datetime.now(timezone.utc)))
     return result

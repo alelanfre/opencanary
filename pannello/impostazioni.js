@@ -171,16 +171,22 @@ function applyBackup(b) {
 // Everything this panel keeps, back to the defaults. Events are never stored here.
 const emptyBackup = () => ({ names: {}, notes: {}, types: {}, known: {}, mynames: [], hideMine: false, theme: 'auto', density: 'comoda', alertLevel: 'red', sound: false,
   textsize: 'normale', quiet: null, barDays: 14, savedFilters: [], pins: {} });
+// What stays out of the backup file but speaks of this home: addresses, times, alerts on or off.
+const TRACES = { seen2: '', seenBy: {}, steps: {}, visit: null, pc: null, notify: false, pausedUntil: 0, searches: [], recentCommands: [] };
+function setTraces(t) {
+  for (const k in t) store.set(k, t[k]);
+  seen = t.seen2; seenBy = t.seenBy; stepMap = t.steps; notify = t.notify;
+  toggles();
+}
 function clearData() {
   show(el('h2', '', 'Cancellare i tuoi dati?'),
     el('p', '', 'Vengono tolti da questo browser:'),
-    el('ul', '', ...['Nomi dei dispositivi e tipi', 'Note', 'Dispositivi conosciuti', 'I tuoi nomi utente', 'Filtri salvati, ricerche recenti e dispositivi in evidenza', 'Impostazioni: tema, righe, testo, avvisi, ore silenziose'].map(x => el('li', '', x))),
+    el('ul', '', ...['Nomi dei dispositivi e tipi', 'Note', 'Dispositivi conosciuti', 'I tuoi nomi utente', 'Filtri salvati, ricerche recenti e dispositivi in evidenza', 'Passi spuntati e segni «Ho controllato»: gli avvisi già visti possono ricomparire', 'Impostazioni: tema, righe, testo, avvisi, ore silenziose'].map(x => el('li', '', x))),
     el('p', '', 'Gli eventi del registro non vengono toccati. Subito dopo puoi annullare, per pochi secondi.'),
     el('div', 'foot', button('btn text', saveBackup, 'Salva prima una copia'), button('btn text', () => $('dialog').close(), 'Annulla'), button('btn filled', () => {
-      const before = structuredClone(BACKUP()), extra = { pausedUntil: store.get('pausedUntil', 0), searches: store.get('searches', []), recentCommands: store.get('recentCommands', []) };
-      $('dialog').close(); applyBackup(emptyBackup());
-      store.set('pausedUntil', 0); store.set('searches', []); store.set('recentCommands', []);
-      undoable('Dati cancellati', () => { for (const k in extra) store.set(k, extra[k]); applyBackup(before); });
+      const before = structuredClone(BACKUP()), traces = Object.fromEntries(Object.entries(TRACES).map(([k, d]) => [k, store.get(k, d)]));
+      $('dialog').close(); setTraces(structuredClone(TRACES)); applyBackup(emptyBackup());
+      undoable('Dati cancellati', () => { setTraces(traces); applyBackup(before); });
     }, 'Cancella')));
 }
 function pickBackup() {

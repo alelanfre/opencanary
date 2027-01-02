@@ -219,7 +219,7 @@ sudo nano /etc/opencanaryd/opencanary.conf
 sudo systemctl restart canary
 ```
 
-Nel campo `ip.ignorelist` puoi inserire gli indirizzi da non registrare, per esempio uno scanner tuo.
+Nel campo `ip.ignorelist` puoi inserire gli indirizzi da non registrare, per esempio uno scanner tuo. Vale anche per le scansioni di porte, senza riavviare il loro servizio.
 
 ## Avvisi
 

@@ -108,7 +108,7 @@ Le migliorie di questa serie, raggruppate per tema. Ogni riga dice cosa cambia p
 - La copia di sicurezza comprende anche filtri salvati, ore silenziose, testo e dispositivi in evidenza.
 - «Prova l'honeypot» spiega come provarlo da questo PC o dal telefono, con i comandi pronti da copiare.
 - «Domande frequenti» risponde a dieci dubbi comuni.
-- «Cancella i miei dati» mostra prima cosa viene tolto e permette di annullare subito.
+- «Cancella i miei dati» toglie anche passi spuntati, segni «Ho controllato» e avvisi; mostra prima cosa viene tolto e permette di annullare subito.
 - «Cosa fare se è rosso» fa rispondere a poche domande e poi mostra i passi.
 - «Novità del pannello» elenca le funzioni nuove.
 

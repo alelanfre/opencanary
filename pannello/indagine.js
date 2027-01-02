@@ -37,7 +37,9 @@ function indagineScore(evs, src, isKnown, isRouter) {
   if (evs.some(usesMyName)) { points += 2; reasons.push('Ha provato un nome utente che è tuo.'); }
   if (s.tool) { points += 2; reasons.push('Usa strumenti d’attacco (' + s.tool + ').'); }
   if (s.path) { points += 2; reasons.push('Ha cercato il PC e poi ha provato ad entrare entro un’ora.'); }
-  if (probes >= 5) { points += 2; reasons.push('Ha controllato le porte ' + count(probes, 'volta', 'volte') + '.'); }
+  if (s.scan != null) reasons.push('Ha cercato quali porte sono aperte: di solito è il primo passo di chi cerca un punto debole.');
+  if (probes >= 5) reasons.push('Ha controllato le porte ' + count(probes, 'volta', 'volte') + '.');
+  if (s.scan != null || probes >= 5) points += 2;  // one sign, however it shows
   if (isKnown && logins) { points += 1; reasons.push('È un dispositivo che conosci, ma non dovrebbe provare ad accedere.'); }
   if (evs.length && !logins && !probes) reasons.push(evs.every(e => e.service === 'Pagina web') ? 'Solo visite alla finta pagina, senza tentativi.' : 'Solo richieste leggere, senza tentativi di accesso.');
   if (!reasons.length) reasons.push('Nessun tentativo di accesso e nessun controllo insistente.');

@@ -4,7 +4,8 @@ const PALETTE_MAX = 12, PALETTE_RECENT = 5;
 const paletteCmd = (id, text, run, hay = '', fixed = true) => ({ id, text, run, fixed, hay: plain(text + ' ' + hay) });
 
 function paletteFixed() {
-  const to = (tab, f) => () => go(f ? { tab, f: { ...NO_FILTER, ...f } } : { tab });
+  // On a narrow screen the open panel covers the page: close it, or nothing seems to happen.
+  const to = (tab, f) => () => go({ tab, ...(f ? { f: { ...NO_FILTER, ...f } } : {}), ...($('panel').matches(':modal') ? { views: [] } : {}) });
   const view = type => () => openPanel({ type });
   return [
     paletteCmd('tab-devices', 'Vai a Dispositivi', to('devices'), 'pagina sezione'),
@@ -25,8 +26,8 @@ function paletteFixed() {
     paletteCmd('print', 'Stampa', () => window.print(), 'stampa'),
     paletteCmd('mine', hideMine ? 'Mostra le mie prove' : 'Nascondi le mie prove', () => { hideMine = !hideMine; store.set('hideMine', hideMine); render(); }, 'test prove propri'),
     ...Object.entries(LIGHTS).map(([v, text]) => paletteCmd('theme-' + v, 'Tema: ' + text, () => setPref('theme', v), 'colore aspetto')),
-    ...Object.keys(SERVICES).map((name, i) => paletteCmd('service-' + i, 'Mostra solo ' + name, () => go({ tab: 'history', f: { ...NO_FILTER, service: name } }), 'servizio filtro')),
-    ...Object.entries(LEVELS).map(([level, text]) => paletteCmd('level-' + level, 'Mostra solo ' + text.toLowerCase(), () => go({ tab: 'history', f: { ...NO_FILTER, level } }), 'gravità filtro')),
+    ...Object.keys(SERVICES).map((name, i) => paletteCmd('service-' + i, 'Mostra solo ' + name, to('history', { service: name }), 'servizio filtro')),
+    ...Object.entries(LEVELS).map(([level, text]) => paletteCmd('level-' + level, 'Mostra solo ' + text.toLowerCase(), to('history', { level }), 'gravità filtro')),
   ];
 }
 

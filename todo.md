@@ -429,3 +429,13 @@ Provate con le prove automatiche. Sulla scheda, in una cartella temporanea: limi
 - [x] Verifica finale: usa le porte della configurazione della scheda, compresa la 3389.
 - [x] Pannello: gli strumenti solo ipotizzati non alzano più l'allarme.
 - [x] Pannello: "Ha solo aperto la pagina" compare solo per la pagina web.
+
+### Correzioni dopo la seconda revisione (2 gennaio 2027)
+
+Provate con le prove automatiche, non ancora sulla scheda.
+
+- [x] Pannello: chi fa una scansione di porte non risulta più «Poco» preoccupante.
+- [x] Pannello: l'avviso di registro molto lungo conta le righe lette, non gli eventi raggruppati.
+- [x] Pannello: da Ctrl+K, su schermi stretti, pagine e filtri chiudono il pannello aperto.
+- [x] Pannello: «Cancella i miei dati» toglie anche passi, segni «Ho controllato», indirizzo del PC e avvisi.
+- [x] Scansioni: rispettano `ip.ignorelist`.

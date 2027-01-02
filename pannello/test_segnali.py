@@ -35,7 +35,7 @@ class Defaults(unittest.TestCase):
             self.assertEqual(stat["style"], None)
             self.assertEqual(stat["aliases"], [])
             self.assertEqual(stat["returned"], None)
-        self.assertEqual(page, {"full": False, "ahead": False})
+        self.assertEqual(page, {"ahead": False})
 
     def test_empty_and_hostile_rows_do_not_crash(self):
         rows = [
@@ -51,7 +51,7 @@ class Defaults(unittest.TestCase):
         srcs, page = run(rows)
         self.assertEqual(srcs["10.0.0.9"]["aliases"], [])
         self.assertEqual(srcs["10.0.0.9"]["style"], None)
-        self.assertEqual(page, {"full": False, "ahead": False})
+        self.assertEqual(page, {"ahead": False})
 
     def test_unknown_source_rows_are_skipped(self):
         srcs, _ = run([row("10.9.9.9", stamp(), device="PC-SALA")], sources("10.0.0.9"))
@@ -202,14 +202,6 @@ class Flags(unittest.TestCase):
     def test_not_ahead_within_five_minutes(self):
         self.assertFalse(run([row("10.0.0.9", stamp(minutes=5))])[1]["ahead"])
 
-    def test_full_at_five_thousand_rows(self):
-        rows = [row("10.0.0.9", stamp(minutes=i % 60), level="basso") for i in range(segnali.FULL)]
-        self.assertTrue(run(rows)[1]["full"])
-
-    def test_not_full_below_five_thousand(self):
-        rows = [row("10.0.0.9", stamp(minutes=i % 60), level="basso") for i in range(segnali.FULL - 1)]
-        self.assertFalse(run(rows)[1]["full"])
-
     def test_naive_now_is_read_as_utc(self):
         page = add_signals([row("10.0.0.9", stamp(minutes=10))], sources("10.0.0.9"), datetime(2026, 12, 30, 21, 0, 0))
         self.assertTrue(page["ahead"])
@@ -221,7 +213,7 @@ class Large(unittest.TestCase):
         srcs = sources(*{r["source"] for r in rows})
         page = add_signals(list(reversed(rows)), srcs, NOW)
         self.assertEqual(len(srcs), 5000)
-        self.assertTrue(page["full"])
+        self.assertTrue(page["ahead"])
 
 
 if __name__ == "__main__":

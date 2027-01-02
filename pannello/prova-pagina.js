@@ -291,6 +291,51 @@ test('adviceOf: the telling events get their own advice, old port 135 knocks do 
   assert.match(advice({ level: 'alto', service: 'SSH', what: 'Ha provato a entrare con una chiave', fingerprint: 'SHA256:x', password: null }), /in SSH con una chiave/);
 });
 
+test('indagine: a port scan alone is worth a look, once', () => {
+  const evs = Array.from({ length: 6 }, () => ({ time: iso(2026, 6, 10, 9, 0), source: '192.168.1.73', service: 'Scansione di porte', level: 'medio', what: 'Ha cercato porte aperte' }));
+  for (const some of [evs.slice(0, 1), evs]) {
+    const score = plain(fn('indagineScore')(some, { scan: iso(2026, 6, 10, 9, 0) }, false, false));
+    assert.equal(score.level, 'Abbastanza');
+    assert.match(score.reasons.join(' | '), /porte sono aperte/);
+    assert.ok(!score.reasons.some(r => r.includes('nessun controllo')));
+  }
+});
+
+test('palette: a page or a filter closes the panel only when it covers the page', () => {
+  const panel = document.getElementById('panel'), oldGo = ctx.go, oldMatches = panel.matches, calls = [];
+  ctx.go = to => calls.push(plain(to));
+  try {
+    for (const modal of [true, false]) {
+      panel.matches = () => modal;
+      for (const id of ['tab-history', 'service-0', 'level-alto']) {
+        calls.length = 0;
+        fn('paletteFixed')().find(c => c.id === id).run();
+        assert.equal(calls[0].tab, 'history');
+        assert.deepEqual(calls[0].views, modal ? [] : undefined, id);
+      }
+    }
+  } finally { ctx.go = oldGo; panel.matches = oldMatches; }
+});
+
+test('clearData: nothing about the home stays, and undo brings it back', () => {
+  const ip = '192.168.1.73', kept = { seen2: '2026-06-10', seenBy: { [ip]: '2026-06-10' }, steps: { [ip]: { a: true } }, visit: '2026-06-10', pc: '192.168.1.50', notify: true };
+  const old = { show: ctx.show, undoable: ctx.undoable, render: ctx.render };
+  let dialog, undo;
+  ctx.renderStub = () => {}; ctx.showStub = (...kids) => { dialog = kids; }; ctx.undoStub = (text, back) => { undo = back; };
+  storage.clear();
+  for (const k in kept) storage.set(k, JSON.stringify(kept[k]));
+  try {
+    vm.runInContext('render = renderStub; show = showStub; snack = (text, ms, back) => undoStub(text, back); notify = true;', ctx);
+    fn('clearData')();
+    dialog.at(-1).children.at(-1).onclick();
+    assert.ok(![...storage.values()].some(v => v.includes('192.168.')), JSON.stringify([...storage]));
+    assert.equal(vm.runInContext('notify', ctx), false);
+    undo();
+    for (const k in kept) assert.deepEqual(JSON.parse(storage.get(k)), kept[k], k);
+    assert.equal(vm.runInContext('notify', ctx), true);
+  } finally { ctx.show = old.show; ctx.render = old.render; storage.clear(); }
+});
+
 let failed = 0;
 for (const [name, body] of tests) {
   try {

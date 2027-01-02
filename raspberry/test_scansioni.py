@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 
-from scansioni import MAX_PORTS, MAX_SOURCES, MIN_PORTS, Log, Scans, event, open_ports, ports_command
+from scansioni import MAX_PORTS, MAX_SOURCES, MIN_PORTS, Log, Scans, event, open_ports, ports_command, write
 
 
 def note(port, src="10.0.0.9", proto="TCP", word="porta"):
@@ -188,6 +188,30 @@ class ScansTest(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 ports_command(good)
             self.assertEqual(out.getvalue(), "22\n")
+
+
+class IgnoreTest(unittest.TestCase):
+    def written(self, listed):
+        ready = [("normale", a, [1, 2, 3], 0) for a in ("10.0.0.9", "10.0.1.7", "fe80::1")]
+        log, lines = logging.Logger("test"), []
+        handler = logging.Handler()
+        handler.emit = lambda record: lines.append(json.loads(record.getMessage())["src_host"])
+        log.addHandler(handler)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.conf")
+            with open(path, "w") as f:
+                f.write(listed)
+            write(log, ready, path)
+        return lines
+
+    def test_ignored_addresses_and_networks_are_not_written(self):
+        self.assertEqual(self.written('{"ip.ignorelist": ["10.0.0.9"]}'), ["10.0.1.7", "fe80::1"])
+        self.assertEqual(self.written('{"ip.ignorelist": ["10.0.0.5/16"]}'), ["fe80::1"])
+
+    def test_a_bad_list_loses_no_scan(self):
+        for text in ('{}', '[]', 'x', '{"ip.ignorelist": ["boh", null, 5]}', '{"ip.ignorelist": "10.0.0.9"}'):
+            with self.subTest(text):
+                self.assertEqual(len(self.written(text)), 3)
 
 
 class LogTest(unittest.TestCase):

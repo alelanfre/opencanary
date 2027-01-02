@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta, timezone
 
-FULL = 5000  # a log reading this long may have been cut
 SLOW_ATTEMPTS, SLOW_HOURS, SLOW_DAYS = 5, 3, 7
 STYLE_MIN = 5  # passwords (or users) needed to call a style
 ALIAS_MAX = 5
@@ -61,7 +60,7 @@ def signal_style(pair):
 
 def add_signals(rows, sources, now):
     """rows: newest first, as made by pannello.parse_events. Adds keys to each
-    entry of `sources`; returns {"full": bool, "ahead": bool} for the page."""
+    entry of `sources`; returns {"ahead": bool} for the page."""
     attempts = {}  # source -> [(time, text)] of its alto events
     people = {}  # source -> (users, passwords) used in its attempts
     devices = {}  # source -> computer names it used (lower case)
@@ -120,4 +119,4 @@ def add_signals(rows, sources, now):
         stat["returned"] = returned.get(source)
         stat["tool"] = tools.get(source)
         stat["path"] = paths.get(source)
-    return {"full": len(rows) >= FULL, "ahead": ahead}
+    return {"ahead": ahead}
