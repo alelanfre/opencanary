@@ -23,7 +23,7 @@ function deviceInsight(ip, evs) {
 // Level and reasons in words. Pure: reads only its arguments and usesMyName.
 function indagineScore(evs, src, isKnown, isRouter) {
   const s = src ?? {}, logins = evs.filter(e => e.level === 'alto').length, probes = evs.filter(e => e.level === 'medio').length;
-  if (!logins && (isRouter || isKnown)) {
+  if (!logins && !s.tool && !s.path && (isRouter || isKnown)) {
     return { level: 'Poco', reasons: [isRouter ? 'È il router: di solito controlla le porte da solo.' : 'È un dispositivo che conosci: ha solo controllato le porte.'] };
   }
   let points = 0;
@@ -35,9 +35,11 @@ function indagineScore(evs, src, isKnown, isRouter) {
   if (s.style === 'one-user') { points += 1; reasons.push('Prova sempre lo stesso nome utente con password diverse.'); }
   if (s.style === 'one-password') { points += 1; reasons.push('Prova sempre la stessa password con nomi utente diversi.'); }
   if (evs.some(usesMyName)) { points += 2; reasons.push('Ha provato un nome utente che è tuo.'); }
+  if (s.tool) { points += 2; reasons.push('Usa strumenti d’attacco (' + s.tool + ').'); }
+  if (s.path) { points += 2; reasons.push('Ha cercato il PC e poi ha provato ad entrare entro un’ora.'); }
   if (probes >= 5) { points += 2; reasons.push('Ha controllato le porte ' + count(probes, 'volta', 'volte') + '.'); }
   if (isKnown && logins) { points += 1; reasons.push('È un dispositivo che conosci, ma non dovrebbe provare ad accedere.'); }
-  if (evs.length && !logins && !probes) reasons.push('Solo visite alla finta pagina, senza tentativi.');
+  if (evs.length && !logins && !probes) reasons.push(evs.every(e => e.service === 'Pagina web') ? 'Solo visite alla finta pagina, senza tentativi.' : 'Solo richieste leggere, senza tentativi di accesso.');
   if (!reasons.length) reasons.push('Nessun tentativo di accesso e nessun controllo insistente.');
   return { level: points >= 4 ? 'Molto' : points >= 2 ? 'Abbastanza' : 'Poco', reasons };
 }
@@ -58,7 +60,9 @@ function indagineStory(evs) {
   const extra = [users.size && count(users.size, 'nome utente diverso', 'nomi utente diversi'), passwords.size && count(passwords.size, 'password diversa', 'password diverse')].filter(Boolean);
   const logins = evs.filter(e => e.level === 'alto').length;
   const phases = [
-    [first(e => e.level === 'basso'), 'Ha aperto la finta pagina di Windows nel browser'],
+    [first(e => e.service === 'Pagina web' && e.level === 'basso'), 'Ha aperto la finta pagina di Windows nel browser'],
+    [first(e => e.service === 'Nome in rete'), 'Ha cercato il nome del PC sulla rete'],
+    [first(e => e.service === 'Porta 7680'), 'Ha bussato alla porta 7680'],
     [first(e => e.level === 'medio' && e.service !== 'Scansione di porte'), 'Ha controllato alcune porte'],
     [first(e => e.service === 'Scansione di porte'), 'Ha fatto una scansione delle porte'],
     [first(e => e.level === 'alto'), 'Ha provato a entrare ' + count(logins, 'volta', 'volte') + (extra.length ? ', con ' + extra.join(' e ') : '')],
@@ -96,5 +100,7 @@ function indagineNotes(s) {
     s.style === 'one-password' ? el('p', 'note', 'Prova sempre la stessa password, con nomi utente diversi.') : null,
     s.aliases?.length ? el('p', 'note', 'Lo stesso nome di computer compare anche da ' + s.aliases.map(a => label(a)).join(', ') + '.') : null,
     s.returned ? el('p', 'note', 'Si è fatto vivo di nuovo dopo ' + count(s.returned, 'giorno', 'giorni') + ' di silenzio.') : null,
+    s.tool ? el('p', 'note', 'Usa strumenti d’attacco: ' + s.tool + '. Il pannello lo capisce da come il programma si presenta: può sbagliarsi.') : null,
+    s.path ? el('p', 'note', 'Percorso d’attacco: ha cercato il PC e poi ha provato ad entrare ' + indagineWhen(s.path) + '.') : null,
   ].filter(Boolean);
 }

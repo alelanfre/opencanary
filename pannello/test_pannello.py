@@ -319,7 +319,7 @@ class DemoTest(unittest.TestCase):
                     "settimane": "ok", "vuoto": "ok", "scollegata": "disconnected",
                     "autorizzazione": "denied", "usb": "disconnected", "senza-adb": "disconnected",
                     "senza-wifi": "disconnected", "scansione": "ok", "lento": "ok",
-                    "rientro": "ok", "ostile": "ok", "spento": "ok"}
+                    "rientro": "ok", "ostile": "ok", "spento": "ok", "strumenti": "ok"}
         self.assertEqual(set(expected), set(demo.SCENES))
         now = datetime.now(timezone.utc)
         for name, state in expected.items():
@@ -387,3 +387,112 @@ class HttpTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewEventsTest(unittest.TestCase):
+    def test_key_attempt_is_an_alto_ssh_row_with_fingerprint(self):
+        rows = parse_events([line(4000, 1, 22), line(4001, 2, 22, REMOTEVERSION="SSH-2.0-x"),
+                             line(99004, 3, 22, USERNAME="root", KEYTYPE="ssh-ed25519", FINGERPRINT="SHA256:abc", REMOTEVERSION="SSH-2.0-x")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["service"], rows[0]["level"], rows[0]["what"]), ("SSH", "alto", "Ha provato a entrare con una chiave"))
+        self.assertEqual((rows[0]["fingerprint"], rows[0]["user"], rows[0]["password"]), ("SHA256:abc", "root", None))
+
+    def test_several_keys_on_one_connection_stay_one_row(self):
+        rows = parse_events([line(4000, 1, 22), line(99004, 2, 22, FINGERPRINT="A"), line(99004, 3, 22, FINGERPRINT="B")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["fingerprint"], "B")
+
+    def test_key_after_password_keeps_the_password(self):
+        rows = parse_events([line(4000, 1, 22), line(4002, 2, 22, USERNAME="root", PASSWORD="a"), line(99004, 3, 22, FINGERPRINT="K")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["what"], rows[0]["password"], rows[0]["user"], rows[0]["fingerprint"]), ("Ha provato ad accedere", "a", "root", "K"))
+
+    def test_password_after_key_joins_the_row_and_keeps_the_fingerprint(self):
+        rows = parse_events([line(4000, 1, 22), line(99004, 2, 22, FINGERPRINT="F"), line(4002, 3, 22, USERNAME="r", PASSWORD="p")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["password"], rows[0]["fingerprint"]), ("p", "F"))
+
+    def test_second_password_after_a_key_gets_its_own_row(self):
+        rows = parse_events([line(4000, 1, 22), line(99004, 2, 22, FINGERPRINT="F"), line(4002, 3, 22, PASSWORD="a"), line(4002, 4, 22, PASSWORD="b")])
+        self.assertEqual(sorted(r["password"] for r in rows), ["a", "b"])
+
+    def test_port_135_actions_in_words(self):
+        cases = {"elenco": "Ha chiesto l’elenco dei servizi", "nome": "Ha chiesto il nome del PC",
+                 "bind": "Si è collegato ai servizi di Windows", "collegamento": "Si è collegato ai servizi di Windows",
+                 "estraneo": "Ha mandato dati che i servizi di Windows non capiscono", "boh": "Ha bussato alla porta 135 (servizi di Windows)"}
+        for action, text in cases.items():
+            with self.subTest(action=action):
+                (row,) = parse_events([line(99005, 1, 135, src_port=5, ACTION=action, INTERFACE="e1af")])
+                self.assertEqual((row["service"], row["level"], row["what"]), ("Porta 135", "medio", text))
+
+    def test_port_139_uses_the_declared_name_as_device(self):
+        (row,) = parse_events([line(99006, 1, 139, CALLING="PC-DEMO", CALLED="*SMBSERVER")])
+        self.assertEqual((row["service"], row["level"], row["device"]), ("Porta 139", "medio", "PC-DEMO"))
+        (row,) = parse_events([line(99006, 1, 139, CALLING="", CALLED="*SMBSERVER")])
+        self.assertIsNone(row["device"])
+
+    def test_name_lookups_are_basso_and_never_a_scan(self):
+        rows = parse_events([line(99007, i, 137, PROTOCOL="NetBIOS", QUERY="DESKTOP-TEST000", TYPE="nome") for i in range(1, 6)])
+        self.assertEqual({(r["service"], r["level"], r["what"]) for r in rows},
+                         {("Nome in rete", "basso", "Ha cercato il nome del finto PC")})
+        self.assertEqual(rows[0]["protocol"], "NetBIOS")
+        self.assertEqual(rows[0]["asked"], "DESKTOP-TEST000")
+        self.assertIsNone(analyse(rows)["10.0.0.9"]["scan"])
+
+    def test_three_services_and_name_lookups_are_not_a_scan(self):
+        rows = parse_events([line(18001, 1, 135), line(18001, 2, 139), line(18001, 3, 445),
+                             line(99007, 4, 137, TYPE="stato"), line(99007, 5, 5355, TYPE="indirizzo")])
+        self.assertIsNone(analyse(rows)["10.0.0.9"]["scan"])  # three real services and two lookups
+
+    def test_port_7680_is_basso(self):
+        (row,) = parse_events([line(99009, 1, 7680)])
+        self.assertEqual((row["service"], row["level"], row["what"]), ("Porta 7680", "basso", "Ha bussato alla porta 7680 (Ottimizzazione recapito)"))
+
+    def test_long_and_odd_new_texts_are_cut_or_ignored(self):
+        rows = parse_events([line(99007, 1, 137, QUERY="x" * 400, TYPE=["nome"], PROTOCOL={"a": 1}),
+                             line(99008, 2, 445, src_port=9, ACTION=["x"], CLIENT={"a": 1}, DIALECT=None)])
+        name = next(r for r in rows if r["service"] == "Nome in rete")
+        share = next(r for r in rows if r["service"] == "Condivisione file")
+        self.assertEqual(len(name["asked"]), 256)
+        self.assertEqual(name["what"], "Ha cercato un nome sulla rete")
+        self.assertNotIn("protocol", name)
+        self.assertEqual(share["what"], "Ha mandato dati alla condivisione file")
+        self.assertNotIn("tool", share)
+
+    def test_share_probe_without_login_is_one_row(self):
+        rows = parse_events([line(99000, 1, 445, src_port=7), line(99008, 2, 445, src_port=7, ACTION="SMB1", CLIENT="Nmap", DIALECT="")])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["service"], rows[0]["level"], rows[0]["what"]), ("Condivisione file", "medio", "Ha cercato una vecchia falla di Windows (SMB1)"))
+        self.assertEqual(rows[0]["tool"], "Nmap")
+        self.assertNotIn("dialect", rows[0])
+
+    def test_share_probe_alone_makes_its_own_row(self):
+        (row,) = parse_events([line(99008, 1, 445, src_port=3, ACTION="dialetti")])
+        self.assertEqual((row["service"], row["what"]), ("Condivisione file", "Ha chiesto quali versioni della condivisione file usa il PC e se n’è andato"))
+
+    def test_share_note_never_downgrades_a_login(self):
+        rows = parse_events([line(99000, 1, 445, src_port=8), line(99001, 2, 445, src_port=8, USERNAME="ale", DOMAIN="", WORKSTATION="PC-CASA"),
+                             line(99008, 3, 445, src_port=8, ACTION="SMB1")])
+        self.assertEqual((rows[0]["level"], rows[0]["what"]), ("alto", "Ha provato ad accedere"))
+
+    def test_scan_kinds_in_words(self):
+        cases = {"nascosta": "Ha cercato porte aperte di nascosto", "udp": "Ha cercato porte aperte (UDP)", "normale": "Ha cercato porte aperte", None: "Ha cercato porte aperte"}
+        for kind, text in cases.items():
+            with self.subTest(kind=kind):
+                extra = {} if kind is None else {"KIND": kind}
+                (row,) = parse_events([at(99010, 0, port=-1, PORTS=[21, 80], COUNT=2, **extra)])
+                self.assertEqual((row["what"], row["ports"]), (text, "21, 80"))
+
+    def test_tools_and_dialects_are_read_from_the_logins(self):
+        smb = parse_events([line(99001, 1, 445, USERNAME="u", DOMAIN="", WORKSTATION="PC", CLIENT="Impacket", DIALECT="3.1.1")])
+        self.assertEqual((smb[0]["tool"], smb[0]["dialect"]), ("Impacket", "3.1.1"))
+        rdp = parse_events([line(99003, 1, 3389, USERNAME="admin", CLIENT="Hydra")])
+        self.assertEqual(rdp[0]["tool"], "Hydra")
+        ssh = parse_events([line(4000, 1, 22), line(4001, 2, 22, REMOTEVERSION="SSH-2.0-libssh", CLIENT="libssh (spesso Hydra)")])
+        self.assertEqual(ssh[0]["tool"], "libssh (spesso Hydra)")
+
+    def test_old_rows_have_no_new_keys(self):
+        rows = parse_events([line(4000, 1, 22), line(99000, 2, 445), line(99002, 3, 3389)])
+        for row in rows:
+            for key in ("tool", "dialect", "fingerprint", "protocol", "asked"):
+                self.assertNotIn(key, row)

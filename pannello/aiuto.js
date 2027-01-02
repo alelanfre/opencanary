@@ -50,7 +50,7 @@ const AIUTO_TESTS = [
   ['Desktop remoto', 'Prova ad aprire lo schermo remoto. Usa un nome utente e una password inventati.', ip => 'mstsc /v:' + ip],
   ['Porta 445 (condivisione file)', 'Controlla se la porta risponde, senza entrare.', ip => 'Test-NetConnection ' + ip + ' -Port 445']
 ];
-const AIUTO_SCENES = { tranquillo: 'Giornata tranquilla', router: 'Il router controlla i dispositivi', attacco: 'Attacco automatico', scansione: 'Scansione di porte', molti: 'Molti eventi', settimane: 'Più settimane', vuoto: 'Nessun evento', scollegata: 'Scheda scollegata', autorizzazione: 'Serve l’autorizzazione', usb: 'Collegamento USB', 'senza-adb': 'Strumento adb mancante', 'senza-wifi': 'Lettura Wi-Fi non attiva', lento: 'Tentativi lenti e sparsi', rientro: 'Ritorno dopo un’assenza', ostile: 'Testi insidiosi', spento: 'Honeypot spento' };
+const AIUTO_SCENES = { tranquillo: 'Giornata tranquilla', router: 'Il router controlla i dispositivi', attacco: 'Attacco automatico', scansione: 'Scansione di porte', molti: 'Molti eventi', settimane: 'Più settimane', vuoto: 'Nessun evento', scollegata: 'Scheda scollegata', autorizzazione: 'Serve l’autorizzazione', usb: 'Collegamento USB', 'senza-adb': 'Strumento adb mancante', 'senza-wifi': 'Lettura Wi-Fi non attiva', lento: 'Tentativi lenti e sparsi', rientro: 'Ritorno dopo un’assenza', ostile: 'Testi insidiosi', spento: 'Honeypot spento', strumenti: 'Strumenti d’attacco' };
 const aiutoAddress = () => /^\d{1,3}(\.\d{1,3}){3}$/.test(data?.ip ?? '') && data.ip.split('.').every(n => +n < 256) ? data.ip : 'INDIRIZZO-DELLA-SCHEDA';
 
 function faqView(v) {

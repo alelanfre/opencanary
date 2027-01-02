@@ -80,7 +80,7 @@ Python 3.10 o superiore e `adb` (incluso in Arduino App Lab e negli strumenti An
 
 ## Dimostrazione
 
-`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `scansione`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`, `senza-wifi`, e le nuove `lento` (un dispositivo prova ogni poche ore, per giorni), `rientro` (un PC torna dopo 12 giorni di silenzio), `ostile` (testi e orari strani, che non devono rompere la pagina) e `spento` (il registro c'è, ma il servizio è fermo).
+`python pannello.py --demo` mostra eventi inventati su <http://localhost:8766>, senza la scheda. Scegli la situazione nell'indirizzo: `/?scena=attacco`, `router`, `tranquillo`, `molti`, `settimane`, `scansione`, `vuoto`, `scollegata`, `autorizzazione`, `usb`, `senza-adb`, `senza-wifi`, e le nuove `lento` (un dispositivo prova ogni poche ore, per giorni), `rientro` (un PC torna dopo 12 giorni di silenzio), `ostile` (testi e orari strani, che non devono rompere la pagina), `strumenti` (programmi d'attacco riconosciuti e servizi nuovi) e `spento` (il registro c'è, ma il servizio è fermo).
 
 ## File .cmd
 
@@ -91,7 +91,8 @@ Doppio clic, sul PC Windows:
 | `avvia.cmd` | Apre il pannello. |
 | `avvio-automatico.cmd` | Lo avvia da solo all'accesso a Windows. Un altro doppio clic lo spegne. |
 | `collega-wifi.cmd` | Prepara la lettura via Wi-Fi (chiede la password della scheda). |
-| `attiva-scansioni.cmd` | Attiva il rilevamento delle scansioni di porte e aggiorna la lettura via Wi-Fi, con un solo comando e una sola password. |
+| `aggiorna-honeypot.cmd` | Porta sulla scheda tutta la versione nuova, con una sola password. Prima fa una copia; se qualcosa fallisce torna indietro. |
+| `attiva-scansioni.cmd` | Attiva solo il rilevamento delle scansioni e la lettura via Wi-Fi. Non serve se usi `aggiorna-honeypot.cmd`. |
 | `controlla.cmd` | Controlla la scheda senza password: cavo, honeypot, Wi-Fi, scansioni. Dice anche se il comando di lettura è vecchio. |
 
 ## Se qualcosa non va
@@ -104,7 +105,8 @@ Doppio clic, sul PC Windows:
 | «Manca il programma di collegamento» | Installa Arduino App Lab, poi riapri il pannello. |
 | «Serve autorizzare il pannello» | Incolla in PowerShell il comando che compare, scrivi la password della scheda. |
 | Il pannello è chiuso | Riapri `avvia.cmd`. |
-| Le scansioni non compaiono | Esegui `attiva-scansioni.cmd`. Con `controlla.cmd` vedi se il rilevamento è attivo. |
+| L'aggiornamento ha creato problemi | `python wifi.py --indietro` rimette la versione di prima. |
+| Le scansioni non compaiono | Esegui `aggiorna-honeypot.cmd`. Con `controlla.cmd` vedi se il rilevamento è attivo. |
 | La lettura via Wi-Fi è «da aggiornare» | Esegui `collega-wifi.cmd`. |
 | Compare «Il pannello è stato aggiornato» | Premi «Ricarica». |
 

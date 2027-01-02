@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs OpenCanary as a systemd service on Raspberry Pi OS (64-bit).
 # Usage: sudo bash raspberry/install.sh
-# Idempotent: safe to run more than once.
+# Idempotent: safe to run more than once. An old configuration is moved to the new modules (migra.py).
 set -euo pipefail
 
 if [ "$EUID" -ne 0 ]; then
@@ -21,62 +21,89 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 CONF=/etc/opencanaryd/opencanary.conf
 
-# Prints "name port" for each enabled TCP module that declares a port
-# (UDP modules are skipped: the ss checks below only look at TCP).
-# Exits non-zero (stopping the script) if the config cannot be read.
+# Prints "name proto port" for each enabled module (UDP ones too).
+# Exits non-zero (stopping the script) if the config cannot be read or is not valid.
 list_ports() {
-    python3 -c '
-import json, sys
-UDP = {"llmnr", "ntp", "sip", "snmp", "tftp"}
-with open(sys.argv[1]) as f:
-    conf = json.load(f)
-for key, value in conf.items():
-    name = key.removesuffix(".enabled")
-    if name != key and value is True and name not in UDP:
-        port = conf.get(name + ".port")
-        if port is not None:
-            print(name, port)
-' "$1"
+    python3 "$HERE/migra.py" --porte "$1"
 }
 
-echo "Installo le dipendenze di sistema..."
-apt-get update
-apt-get install -y python3-venv iproute2
+# Prints the process holding a port, nothing if it is free. Our own service does not count.
+held() {
+    local out main
+    main="$(systemctl show -p MainPID --value canary 2>/dev/null || true)"
+    if [ "$1" = udp ]; then
+        out="$(ss -Hlunp "sport = :$2" 2>/dev/null || true)"
+    else
+        out="$(ss -Hltnp "sport = :$2" 2>/dev/null || true)"
+    fi
+    if [ -n "$main" ] && [ "$main" != 0 ]; then
+        out="$(printf '%s\n' "$out" | grep -v "pid=$main," || true)"
+    fi
+    printf '%s\n' "$out" | grep -v '^$' || true
+}
+
+# Prints whether a port is listening.
+listening() {
+    if [ "$1" = udp ]; then
+        ss -Hlun "sport = :$2" 2>/dev/null || true
+    else
+        ss -Hltn "sport = :$2" 2>/dev/null || true
+    fi
+}
+
+echo "Controllo le dipendenze di sistema..."
+if dpkg -s python3-venv iproute2 >/dev/null 2>&1; then
+    echo "Gia' installate, salto apt-get."
+else
+    apt-get update
+    apt-get install -y python3-venv iproute2
+fi
 
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
     echo "Errore: serve Python 3.10 o superiore. Versione trovata: $(python3 -V 2>&1)" >&2
     exit 1
 fi
 
-# Check ports before installing anything else, unless the service already runs.
-if ! systemctl is-active --quiet canary; then
-    if [ -f "$CONF" ]; then
-        CFG_READ="$CONF"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# Check the ports of the new configuration before installing anything.
+if [ -f "$CONF" ]; then
+    CFG_OLD="$CONF"
+else
+    CFG_OLD="$HERE/opencanary.conf"
+fi
+if ! python3 "$HERE/migra.py" --mostra "$CFG_OLD" > "$tmp/nuova.conf"; then
+    echo "Errore: configurazione non utilizzabile: $CFG_OLD. Non ho cambiato niente." >&2
+    exit 1
+fi
+if ! ports="$(list_ports "$tmp/nuova.conf")"; then
+    echo "Errore: impossibile leggere la configurazione $CFG_OLD" >&2
+    exit 1
+fi
+busy=()
+UDP_SKIP=""
+while read -r name proto port; do
+    [ -z "$name" ] && continue
+    occupied="$(held "$proto" "$port")"
+    [ -z "$occupied" ] && continue
+    if [ "$proto" = udp ]; then
+        # Not fatal: the other modules still start (see raspberry/README.md).
+        echo "Attenzione: la porta UDP $port ($name) e' gia' occupata da un altro programma: $name non partira'." >&2
+        UDP_SKIP="$UDP_SKIP $port "
     else
-        CFG_READ="$HERE/opencanary.conf"
+        busy+=("$name (porta $port)")
     fi
-    if ! ports="$(list_ports "$CFG_READ")"; then
-        echo "Errore: impossibile leggere la configurazione $CFG_READ" >&2
-        exit 1
+done <<< "$ports"
+if [ "${#busy[@]}" -gt 0 ]; then
+    echo "Errore: queste porte sono gia' occupate:" >&2
+    for item in "${busy[@]}"; do
+        echo "  - $item" >&2
+    done
+    if printf '%s\n' "${busy[@]}" | grep -q '^winssh '; then
+        echo "La porta 22 e' l'SSH vero del Raspberry. Spostalo su un'altra porta seguendo raspberry/README.md (non modifico io la configurazione di sshd)." >&2
     fi
-    busy=()
-    while read -r name port; do
-        [ -z "$name" ] && continue
-        occupied="$(ss -Hltn "sport = :$port")"
-        if [ -n "$occupied" ]; then
-            busy+=("$name (porta $port)")
-        fi
-    done <<< "$ports"
-    if [ "${#busy[@]}" -gt 0 ]; then
-        echo "Errore: queste porte sono gia' occupate:" >&2
-        for item in "${busy[@]}"; do
-            echo "  - $item" >&2
-        done
-        if printf '%s\n' "${busy[@]}" | grep -q '^ssh '; then
-            echo "La porta 22 e' l'SSH vero del Raspberry. Spostalo su un'altra porta seguendo raspberry/README.md (non modifico io la configurazione di sshd)." >&2
-        fi
-        exit 1
-    fi
+    exit 1
 fi
 
 if ! id -u canary >/dev/null 2>&1; then
@@ -86,8 +113,6 @@ fi
 install -d -m 0755 /opt/canary
 python3 -m venv /opt/canary/venv
 
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 # Two separate folders, or the first package would also pick up the second one
 mkdir "$tmp/opencanary"
 (cd "$REPO" && cp -a pyproject.toml README.md LICENSE MANIFEST.in bin opencanary "$tmp/opencanary/")
@@ -107,7 +132,11 @@ if [ ! -e "$CONF" ]; then
     install -o root -g canary -m 0640 "$HERE/opencanary.conf" "$CONF"
     echo "Configurazione installata in $CONF"
 else
-    echo "Configurazione esistente lasciata invariata: $CONF"
+    # After pip: a failed install leaves the old configuration as it was.
+    python3 "$HERE/migra.py" "$CONF" || {
+        echo "Errore: la configurazione $CONF non e' stata aggiornata. Non ho cambiato niente." >&2
+        exit 1
+    }
 fi
 
 install -m 0644 "$HERE/canary.service" /etc/systemd/system/canary.service
@@ -124,9 +153,12 @@ fi
 for _ in {1..30}; do
     sleep 2
     not_listening=()
-    while read -r name port; do
+    while read -r name proto port; do
         [ -z "$name" ] && continue
-        if [ -z "$(ss -Hltn "sport = :$port")" ]; then
+        if [ "$proto" = udp ] && [[ "$UDP_SKIP" == *" $port "* ]]; then
+            continue
+        fi
+        if [ -z "$(listening "$proto" "$port")" ]; then
             not_listening+=("$name (porta $port)")
         fi
     done <<< "$ports"

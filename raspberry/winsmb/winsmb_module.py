@@ -8,29 +8,51 @@ from opencanary.modules.resource_limits import BoundedConnectionFactory
 from twisted.application import internet
 from twisted.internet.protocol import Factory, Protocol
 
+import strumenti
 import winsmb
 
 LOG_CONNECTION = 99000
 LOG_LOGIN = 99001
+LOG_OTHER = 99008
 
 
 class WinSMBProtocol(Protocol):
     def connectionMade(self):
         self.buffer = b""
+        self.logged = False
+        # Noted now: once the connection is lost the transport forgets them.
+        us, peer = self.transport.getHost(), self.transport.getPeer()
+        self.ends = {
+            "src_host": peer.host,
+            "src_port": peer.port,
+            "dst_host": us.host,
+            "dst_port": us.port,
+        }
         self.session = winsmb.Session(self.factory.computer, self.login)
         self.record(LOG_CONNECTION, {})
 
     def login(self, who):
-        self.record(LOG_LOGIN, who)
+        self.logged = True
+        self.record(LOG_LOGIN, dict(who, **self.session.tool()))
+
+    def connectionLost(self, reason):
+        # Not logged in, but the client said something worth noting.
+        if not self.logged and self.session.hint:
+            self.record(LOG_OTHER, {
+                "ACTION": self.session.hint,
+                "CLIENT": self.session.client or "",
+                "DIALECT": strumenti.dialect_name(self.session.dialect or 0),
+            })
 
     def record(self, logtype, logdata):
-        self.factory.log(logdata, transport=self.transport, logtype=logtype)
+        self.factory.log(logdata, logtype=logtype, **self.ends)
 
     def dataReceived(self, data):
         self.buffer += data
         while len(self.buffer) >= 4:
             size = struct.unpack(">I", self.buffer[:4])[0]
             if size > winsmb.MAX_MESSAGE:
+                self.session.refused()
                 self.transport.abortConnection()
                 return
             if len(self.buffer) < 4 + size:

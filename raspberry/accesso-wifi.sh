@@ -75,7 +75,7 @@ LogLevel ERROR
 ForceCommand $DIR/leggi.sh
 EOF
 
-# Every other device gets the same answer as from a closed port.
+# Every other device gets silence, as from a closed Windows port (no reset).
 cat > "$DIR/filtro.nft" <<EOF
 table inet canary_lettura
 delete table inet canary_lettura
@@ -83,7 +83,7 @@ table inet canary_lettura {
     chain input {
         type filter hook input priority filter; policy accept;
         iifname "wlan0" ether saddr $MAC tcp dport $PORT accept
-        tcp dport $PORT reject with tcp reset
+        tcp dport $PORT drop
     }
 }
 EOF

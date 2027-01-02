@@ -8,6 +8,16 @@ STYLE_MIN = 5  # passwords (or users) needed to call a style
 ALIAS_MAX = 5
 SILENT_DAYS = 7
 AHEAD = timedelta(minutes=5)
+ATTACK_TOOLS = ("hydra", "nmap", "impacket", "medusa", "ncrack")  # how the tool's name starts
+# Looking for the PC. Not "Nome in rete": Windows asks for a name before opening any shared folder.
+SEARCH_SERVICES = {"Porta 135", "Scansione di porte"}
+PATH_WINDOW = timedelta(hours=1)  # a login this soon after a search: one path
+
+
+def signal_tool(tool):
+    """True when the client named a tool made for attacks. Guesses ("forse Impacket",
+    "libssh (spesso Hydra)") do not count: ordinary apps look the same."""
+    return isinstance(tool, str) and tool.lower().startswith(ATTACK_TOOLS)
 
 
 def aware(when):
@@ -58,6 +68,9 @@ def add_signals(rows, sources, now):
     owners = {}  # computer name -> sources that used it
     last = {}  # source -> time of the previous event (oldest first)
     returned = {}  # source -> whole silent days before its latest activity
+    tools = {}  # source -> first attack tool its client named
+    searched = {}  # source -> time of its latest search for the PC (see SEARCH_SERVICES)
+    paths = {}  # source -> time of its latest login soon after a search
     ahead = False
     limit = aware(now) + AHEAD
     for row in reversed(rows):  # oldest first
@@ -68,6 +81,8 @@ def add_signals(rows, sources, now):
             continue
         when = signal_time(row.get("time"))
         alto = row.get("level") == "alto"
+        if signal_tool(row.get("tool")):
+            tools.setdefault(source, row["tool"])
         if when is not None:
             ahead = ahead or when > limit
             gap = when - last.get(source, when)
@@ -76,6 +91,10 @@ def add_signals(rows, sources, now):
             last[source] = when
             if alto:
                 attempts.setdefault(source, []).append((when, row["time"]))
+                if source in searched and timedelta(0) <= when - searched[source] <= PATH_WINDOW:
+                    paths[source] = row["time"]
+            if row.get("service") in SEARCH_SERVICES:
+                searched[source] = when
         password = row.get("password")
         if alto and isinstance(password, str) and password:
             users, passwords = people.setdefault(source, (set(), set()))
@@ -99,4 +118,6 @@ def add_signals(rows, sources, now):
         stat["style"] = signal_style(people.get(source))
         stat["aliases"] = sorted(others)[:ALIAS_MAX]
         stat["returned"] = returned.get(source)
+        stat["tool"] = tools.get(source)
+        stat["path"] = paths.get(source)
     return {"full": len(rows) >= FULL, "ahead": ahead}

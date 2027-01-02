@@ -4,8 +4,9 @@ Questo file dice cosa registra l'honeypot, dove finiscono i dati, chi può legge
 
 ## Cosa registra
 
-- Chi si collega alle porte finte (22, 135, 139, 445, 3389) e cosa prova: utente, dominio, nome del computer, programma usato. Nessuno arriva a dare comandi: ogni accesso viene rifiutato.
+- Chi si collega alle porte finte (22, 135, 139, 445, 3389, 7680, e 137 e 5355 in UDP) e cosa prova: utente, dominio, nome del computer, programma usato. Nessuno arriva a dare comandi: ogni accesso viene rifiutato.
 - Le password digitate sull'SSH finto finiscono nel registro. Sulla condivisione file e sul Desktop remoto no: la password non viene registrata.
+- Delle chiavi provate sull'SSH finto resta solo l'impronta.
 - Con `scansioni.sh`: chi prova più porte chiuse in pochi minuti, quante porte e per quanti secondi.
 - Il registro principale e' `/var/log/canary/canary.log`, quello delle scansioni e' `/var/log/canary-scansioni/scansioni.log`.
 
@@ -19,7 +20,7 @@ Questo file dice cosa registra l'honeypot, dove finiscono i dati, chi può legge
 
 - **Il servizio `canary`** gira con l'utente `canary`, senza privilegi di root. Scrive solo nella sua cartella di log.
 - **La lettura via Wi-Fi** usa un utente dedicato, `canary-lettura`, senza password (`*`). Per entrare serve la chiave del PC, e il comando eseguito e' sempre e solo `leggi.sh`: niente terminale, niente inoltro di porte, nessun altro comando.
-- **Il filtro di rete** (nftables) accetta la porta 49670 solo dall'indirizzo di rete (MAC) del PC scelto, e solo sulla rete Wi-Fi. Gli altri ricevono un rifiuto, come da porta chiusa.
+- **Il filtro di rete** (nftables) accetta la porta 49670 solo dall'indirizzo di rete (MAC) del PC scelto, e solo sulla rete Wi-Fi. Gli altri non ricevono risposta.
 - **Il rilevamento delle scansioni** gira con un utente proprio, `canary-scansioni`, senza shell di accesso. Legge il log di sistema tramite il gruppo `systemd-journal`.
 - **Chi ha la password `sudo` della scheda** può fare tutto. Non la scrivere nel progetto.
 
@@ -28,6 +29,8 @@ Questo file dice cosa registra l'honeypot, dove finiscono i dati, chi può legge
 - Il finto servizio non riesce mai ad accedere: ogni login viene rifiutato e registrato.
 - Il servizio `canary` ha limiti di sistema: utente senza privilegi, filesystem di sola lettura salvo i log, nessun nuovo privilegio, memoria massima 256 MB, famiglie di indirizzi limitate.
 - La lettura via Wi-Fi e' protetta da chiave SSH, senza password, con il filtro sul MAC del PC.
+- Con `muro.sh`, sulla rete Wi-Fi rispondono solo le porte finte e la lettura del registro.
+- Il finto PC risponde in rete solo a chi cerca il suo nome, mai per altri nomi: non disturba i dispositivi di casa.
 - Il pannello e' di sola lettura: non cambia nulla sulla scheda.
 
 ## Cosa NON protegge

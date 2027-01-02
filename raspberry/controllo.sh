@@ -24,11 +24,20 @@ fi
 
 if have ss; then
     listening="$(ss -Hltn 2>/dev/null)"
-    for port in 22 135 139 445 3389; do
+    for port in 22 135 139 445 3389 7680; do
         if printf '%s\n' "$listening" | awk '{print $4}' | grep -q ":$port\$"; then
             ok "porta $port in ascolto"
         else
             bad "porta $port non in ascolto"
+        fi
+    done
+    # Names on UDP: NetBIOS and LLMNR
+    listening_udp="$(ss -Hlun 2>/dev/null)"
+    for port in 137 5355; do
+        if printf '%s\n' "$listening_udp" | awk '{print $4}' | grep -q ":$port\$"; then
+            ok "porta UDP $port in ascolto"
+        else
+            bad "porta UDP $port non in ascolto"
         fi
     done
 else
@@ -102,7 +111,7 @@ else
 fi
 
 # Optional services
-for unit in canary-lettura canary-scansioni; do
+for unit in canary-lettura canary-scansioni canary-muro; do
     if ! have systemctl; then
         skip "$unit: non verificabile, manca il comando systemctl"
     elif ! systemctl list-unit-files "$unit.service" --no-legend 2>/dev/null | grep -q "^$unit\.service"; then

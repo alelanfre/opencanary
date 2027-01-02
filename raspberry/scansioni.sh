@@ -2,6 +2,7 @@
 # Optional: records who looks for open ports on the board, also beyond the fake services.
 # Usage: sudo bash raspberry/scansioni.sh          (apply, safe to repeat)
 #        sudo bash raspberry/scansioni.sh --undo   (revert)
+#        bash raspberry/scansioni.sh --mostra      (print the rules, apply nothing)
 # The firewall only takes notes: every port keeps answering as before.
 set -euo pipefail
 
@@ -9,6 +10,57 @@ READER=canary-scansioni
 DIR=/etc/canary-scansioni
 UNIT=/etc/systemd/system/canary-scansioni.service
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# One chain per kind of note: first the limit of the device, then the total one.
+note_chains() {
+    local kind
+    for kind in porta muta udp; do
+        cat <<EOF3
+    chain nota_$kind {
+        meta nfproto ipv4 update @visti4 { ip saddr limit rate over 60/minute burst 120 packets } accept
+        meta nfproto ipv6 update @visti6 { ip6 saddr limit rate over 60/minute burst 120 packets } accept
+        limit rate 300/minute burst 300 packets log prefix "canary-$kind " level info
+    }
+EOF3
+    done
+}
+
+# Prints the nft rules. $1 = honeypot ports, comma separated.
+# Notes: canary-porta = SYN to a closed port, canary-muta = odd TCP flags,
+# canary-udp = UDP to this board. Limits per device and in total: one noisy device
+# must not hide the others, and a scan of every port must not fill the system log.
+rules() {
+    cat <<EOF2
+table inet canary_scansioni
+delete table inet canary_scansioni
+table inet canary_scansioni {
+    set visti4 { type ipv4_addr; size 1024; flags dynamic,timeout; timeout 10m; }
+    set visti6 { type ipv6_addr; size 1024; flags dynamic,timeout; timeout 10m; }
+$(note_chains)
+    chain input {
+        type filter hook input priority filter - 5; policy accept;
+        iifname != "wlan0" accept
+        ct state established,related accept
+        meta pkttype host udp dport != { 67, 68, 123, 137, 138, 1900, 5353, 5355 } jump nota_udp
+        meta l4proto != tcp accept
+        tcp flags & (fin | syn | rst | psh | ack | urg) == 0 jump nota_muta
+        tcp flags & (fin | syn | rst | psh | ack | urg) == fin jump nota_muta
+        tcp flags & (fin | syn | rst | psh | ack | urg) == fin | psh | urg jump nota_muta
+        tcp flags & (fin | syn | rst | psh | ack | urg) == ack jump nota_muta
+        tcp flags & (fin | syn | rst | ack) != syn accept
+        tcp dport { $1, 49670 } accept
+        jump nota_porta
+    }
+}
+EOF2
+}
+
+if [ "${1:-}" = "--mostra" ]; then
+    PORTS="$(python3 "$HERE/scansioni.py" --ports)" || { echo "Errore: configurazione non letta." >&2; exit 1; }
+    [ -n "$PORTS" ] || { echo "Errore: nessuna porta nella configurazione dell'honeypot." >&2; exit 1; }
+    rules "$PORTS"
+    exit 0
+fi
 
 if [ "$EUID" -ne 0 ]; then
     echo "Errore: lancia lo script con sudo." >&2
@@ -36,26 +88,7 @@ install -d -m 755 "$DIR"
 install -m 644 "$HERE/scansioni.py" "$DIR/scansioni.py"
 PORTS="$(python3 "$DIR/scansioni.py" --ports)"
 [ -n "$PORTS" ] || { echo "Errore: nessuna porta nella configurazione dell'honeypot." >&2; exit 1; }
-
-# 49670 is the log reading of accesso-wifi.sh. Limits per device and in total:
-# a scan of every port must not fill the system log.
-cat > "$DIR/note.nft" <<EOF
-table inet canary_scansioni
-delete table inet canary_scansioni
-table inet canary_scansioni {
-    set visti4 { type ipv4_addr; size 1024; flags dynamic,timeout; timeout 10m; }
-    set visti6 { type ipv6_addr; size 1024; flags dynamic,timeout; timeout 10m; }
-    chain input {
-        type filter hook input priority filter - 5; policy accept;
-        iifname != "wlan0" accept
-        tcp flags & (fin | syn | rst | ack) != syn accept
-        tcp dport { $PORTS, 49670 } accept
-        meta nfproto ipv4 update @visti4 { ip saddr limit rate over 30/minute burst 60 packets } accept
-        meta nfproto ipv6 update @visti6 { ip6 saddr limit rate over 30/minute burst 60 packets } accept
-        limit rate 300/minute burst 300 packets log prefix "canary-porta " level info
-    }
-}
-EOF
+rules "$PORTS" > "$DIR/note.nft"
 
 cat > "$UNIT" <<EOF
 [Unit]

@@ -226,3 +226,70 @@ class Large(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def event(time, service, level="medio", tool=None, source="10.0.0.9"):
+    """One row as pannello.parse_events makes it (only the keys the signals read)."""
+    out = {"source": source, "time": time, "level": level, "service": service, "user": None, "password": None, "device": None}
+    if tool is not None:
+        out["tool"] = tool
+    return out
+
+
+class Tools(unittest.TestCase):
+    def test_known_attack_tools_are_named(self):
+        for tool in ("Hydra", "Nmap", "Impacket", "Medusa", "Ncrack"):
+            with self.subTest(tool=tool):
+                srcs, _ = run([event(stamp(), "Porta 22", tool=tool)])
+                self.assertEqual(srcs["10.0.0.9"]["tool"], tool)
+
+    def test_ordinary_clients_are_not_attack_tools(self):
+        for tool in ("forse Impacket", "libssh (spesso Hydra)", "PuTTY", "OpenSSH (ssh del sistema)", "Paramiko", "Go", None, 7):
+            with self.subTest(tool=tool):
+                srcs, _ = run([event(stamp(), "SSH", tool=tool)])
+                self.assertIsNone(srcs["10.0.0.9"]["tool"])
+
+    def test_the_first_attack_tool_of_a_source_is_kept(self):
+        srcs, _ = run([event(stamp(hours=-1), "SSH", tool="Hydra"), event(stamp(), "SSH", tool="Nmap")])
+        self.assertEqual(srcs["10.0.0.9"]["tool"], "Hydra")
+
+    def test_tools_of_other_sources_do_not_mix(self):
+        srcs, _ = run([event(stamp(), "SSH", tool="Hydra", source="10.0.0.8")], sources("10.0.0.8", "10.0.0.9"))
+        self.assertEqual(srcs["10.0.0.8"]["tool"], "Hydra")
+        self.assertIsNone(srcs["10.0.0.9"]["tool"])
+
+
+class Path(unittest.TestCase):
+    def path(self, *rows):
+        srcs, _ = run(list(rows))
+        return srcs["10.0.0.9"]["path"]
+
+    def test_login_within_an_hour_of_a_search(self):
+        self.assertEqual(self.path(event(stamp(hours=-1), "Porta 135"), event(stamp(minutes=-1), "SSH", "alto")), stamp(minutes=-1))
+
+    def test_sixty_one_minutes_is_too_late(self):
+        self.assertIsNone(self.path(event(stamp(hours=-1, minutes=-1), "Porta 135"), event(stamp(), "SSH", "alto")))
+
+    def test_each_kind_of_search_counts(self):
+        for service in ("Porta 135", "Scansione di porte"):
+            with self.subTest(service=service):
+                self.assertIsNotNone(self.path(event(stamp(minutes=-5), service), event(stamp(), "SSH", "alto")))
+
+    def test_opening_a_shared_folder_from_windows_is_not_a_path(self):
+        self.assertIsNone(self.path(event(stamp(minutes=-1), "Nome in rete"), event(stamp(), "Condivisione file", "alto")))
+
+    def test_login_before_the_search_is_not_a_path(self):
+        self.assertIsNone(self.path(event(stamp(minutes=-5), "Porta 135"), event(stamp(minutes=-30), "SSH", "alto")))
+
+    def test_a_medium_event_is_not_a_login(self):
+        self.assertIsNone(self.path(event(stamp(minutes=-5), "Porta 135"), event(stamp(), "Porta 139", "medio")))
+
+    def test_search_of_another_source_does_not_count(self):
+        srcs, _ = run([event(stamp(minutes=-5), "Porta 135", source="10.0.0.8"), event(stamp(), "SSH", "alto")], sources("10.0.0.8", "10.0.0.9"))
+        self.assertIsNone(srcs["10.0.0.9"]["path"])
+
+    def test_no_search_no_path(self):
+        self.assertIsNone(self.path(event(stamp(minutes=-5), "Pagina web", "basso"), event(stamp(), "SSH", "alto")))
+
+    def test_unreadable_search_time_is_ignored(self):
+        self.assertIsNone(self.path(event("ieri sera", "Porta 135"), event(stamp(), "SSH", "alto")))

@@ -5,9 +5,14 @@
 Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 bit, come l'Arduino UNO Q) in un **finto PC con Windows 11**. Serve a far uscire allo scoperto chi curioseggia nella rete. Risponde su queste porte:
 
 - 3389: Desktop remoto (`raspberry/winsmb/winrdp.py`). Risponde come Windows 11, chiede l'accesso protetto (NLA) e rifiuta sempre. Registra chi si collega e il nome utente provato
-- 22: SSH
+- 22: SSH, come OpenSSH per Windows. Registra utente, password e impronta delle chiavi provate
 - 445: condivisione file di Windows (`raspberry/winsmb/`). Risponde come Windows 11, chiede utente e password e rifiuta sempre
-- 135, 139: altre porte tipiche di Windows. Registrano solo chi si collega, senza imitare il servizio
+- 135: servizi di Windows (RPC). Risponde come Windows 11 a chi chiede il nome del PC o l'elenco dei servizi
+- 139: vecchia condivisione file (NetBIOS). Porta allo stesso accesso finto della 445
+- 7680: Ottimizzazione recapito. Accetta, tace e chiude, come Windows
+- 137 e 5355 (UDP): risponde a chi cerca in rete il nome del finto PC, e solo a quel nome
+
+Le porte 135, 139, 445 e 7680 sono state confrontate con un vero Windows 11 (`raspberry/confronta.py`). I nomi in rete (137, 5355) seguono le specifiche, ma non sono stati confrontati.
 
 Nessun login riesce mai. Ogni tentativo viene registrato. Nessuno in casa o in ufficio ha motivo di usarlo, quindi ogni accesso e' sospetto.
 
@@ -110,12 +115,21 @@ Tipi di evento (`logtype`):
 - 4001: programma SSH usato da chi si collega
 - 4002: login SSH
 - 14001: tentativo di Desktop remoto (solo negli eventi piu' vecchi)
-- 18001: collegamento alle porte 135 o 139 (e 445, negli eventi piu' vecchi)
+- 18001: collegamento alle porte 135, 139 o 445 (solo negli eventi piu' vecchi)
 - 99000: collegamento alla condivisione file
 - 99001: tentativo di accesso alla condivisione file (utente, dominio e nome del computer; la password non viene registrata)
 - 99002: collegamento al Desktop remoto (`USERNAME`: il nome utente inviato dal client, se c'e'; altrimenti vuoto)
 - 99003: tentativo di accesso al Desktop remoto (`DOMAIN`, `USERNAME` e `WORKSTATION`; la password non viene registrata)
+- 99004: chiave SSH provata (`FINGERPRINT`: l'impronta)
+- 99005: porta 135 (`ACTION`: cosa ha chiesto)
+- 99006: porta 139 (`CALLED` e `CALLING`: i nomi usati)
+- 99007: ricerca del nome del finto PC in rete
+- 99008: condivisione file toccata senza provare ad accedere (per esempio cercando il vecchio SMB1)
+- 99009: porta 7680
+- 99010: scansione di porte (vedi sotto)
 - 1001: messaggi interni del programma
+
+Negli accessi, `CLIENT` dice quale programma e' stato riconosciuto (per esempio Hydra o Nmap) o quale versione di Windows dichiara. E' un indizio, non una prova.
 
 Per il Desktop remoto, `src_host` e `src_port` collegano il collegamento (99002) al tentativo di accesso (99003).
 
@@ -130,6 +144,8 @@ sudo bash raspberry/travestimento.sh
 Lancialo **prima** di `install.sh`, oppure rilancia `install.sh` subito dopo: la condivisione file e Desktop remoto usano lo stesso nome. Poi riavvia la scheda.
 
 Il nome resta solo sulla scheda, in `/etc/opencanaryd/name`: non scriverlo nel progetto, che e' pubblico. Per usarne un altro, modifica quel file e rilancia i due script.
+
+Lo script imita anche altri dettagli di Windows: come la scheda si presenta al router (dal collegamento Wi-Fi successivo), l'orologio preso da `time.windows.com` e un'impostazione di rete (ECN).
 
 Il router puo' ricordare il vecchio nome della scheda. In quel caso rinominala o cancellala dall'elenco dei dispositivi nella pagina del router.
 
@@ -154,17 +170,33 @@ sudo bash raspberry/scansioni.sh
 ```
 
 - Una scansione e' segnalata quando un dispositivo prova almeno 3 porte chiuse in 5 minuti. Una o due sono normali in una rete di casa.
+- Riconosce anche le scansioni nascoste (pacchetti anomali) e quelle UDP, queste da almeno 10 porte.
 - Il firewall prende solo nota: le porte rispondono come prima.
-- Le note sono limitate per non riempire il registro, quindi di una scansione molto ampia si vede solo una parte delle porte.
+- Le note sono limitate, per ogni dispositivo e in totale, per non riempire il registro, quindi di una scansione molto ampia si vede solo una parte delle porte.
 - Gli eventi (`logtype` 99010) stanno in `/var/log/canary-scansioni/scansioni.log`. Ogni evento dice quante porte sono state provate e per quanti secondi è durata la scansione.
 - Le scansioni ancora aperte vengono salvate anche quando il servizio viene fermato.
 - Il servizio ricorda al massimo 256 indirizzi alla volta: quando la tabella è piena, un nuovo indirizzo prende il posto del più vecchio che non ha ancora abbastanza porte.
 - Se il disco è pieno, il servizio lo segnala una sola volta e continua a registrare.
 - Se cambi le porte nella configurazione dell'honeypot, rilancia lo script.
 
-Il modo più semplice, dal PC Windows: fai doppio clic su `pannello/attiva-scansioni.cmd` e scrivi la password della scheda una sola volta. Attiva il rilevamento e aggiorna anche la lettura via Wi-Fi. Se preferisci farlo a mano sulla scheda, dopo `scansioni.sh` rilancia `pannello/collega-wifi.cmd`: il pannello controlla da solo se la lettura è vecchia e te lo segnala.
+Il modo più semplice, dal PC Windows: fai doppio clic su `pannello/aggiorna-honeypot.cmd`, che attiva tutto insieme (vedi [Aggiornare](#aggiornare)). `pannello/attiva-scansioni.cmd` attiva solo il rilevamento e la lettura via Wi-Fi. Se preferisci farlo a mano sulla scheda, dopo `scansioni.sh` rilancia `pannello/collega-wifi.cmd`: il pannello controlla da solo se la lettura è vecchia e te lo segnala.
 
 Per toglierlo: `sudo bash raspberry/scansioni.sh --undo`.
+
+## Porte chiuse silenziose (opzionale)
+
+Linux risponde "chiusa" a chi prova una porta non usata; il firewall di Windows non risponde. Questo passo fa tacere le porte chiuse sulla rete Wi-Fi:
+
+```
+sudo bash raspberry/muro.sh
+```
+
+- Restano raggiungibili solo le porte finte, il ping e la lettura del registro dal tuo PC. Cavo USB e programmi della scheda non sono toccati.
+- **Se gestisci la scheda con l'SSH vero, non usarlo:** ti chiuderebbe fuori. Lo script se ne accorge e si ferma.
+- Se le regole non si caricano, la rete resta com'era.
+- Se cambi le porte nella configurazione, rilancia lo script.
+
+Per toglierlo: `sudo bash raspberry/muro.sh --undo`. Per controllare dal PC: `python raspberry/confronta.py indirizzo --chiuse`.
 
 ## Controllare la scheda
 
@@ -208,7 +240,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 ## Limiti
 
-- Il rilevamento delle scansioni incluso in OpenCanary (`portscan`) resta spento: richiede privilegi di root e iptables-legacy. Al suo posto c'e' `scansioni.sh`, che riconosce solo le connessioni normali (TCP) e non le tecniche piu' rare.
+- Il rilevamento delle scansioni incluso in OpenCanary (`portscan`) resta spento: richiede privilegi di root e iptables-legacy. Al suo posto c'e' `scansioni.sh`, che riconosce le connessioni normali, quelle nascoste piu' comuni e le prove UDP, ma non ogni tecnica possibile.
 - L'indirizzo MAC (l'identificativo della scheda di rete) rivela il produttore. Sull'UNO Q e' Liteon, comune anche nei portatili; su un Raspberry e' riconoscibile.
 - La finta schermata di accesso sul web (`raspberry/skin/`, porta 80) e' spenta: un vero Windows 11 non la mostra e tradirebbe il trucco. Per riaccenderla metti `http.enabled` a `true` nella configurazione e rilancia `install.sh`.
 - Desktop remoto e condivisione file arrivano fino al rifiuto della password, ma non vanno oltre. La password non viene registrata: viaggia gia' protetta, e il registro contiene solo utente, dominio e nome del computer. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
@@ -217,7 +249,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 
 ## Disinstallare
 
-Se hai preparato la lettura via Wi-Fi, prima toglila con `sudo bash raspberry/accesso-wifi.sh --undo`. Fai lo stesso con `scansioni.sh`, se l'hai usato.
+Se hai preparato la lettura via Wi-Fi, prima toglila con `sudo bash raspberry/accesso-wifi.sh --undo`. Fai lo stesso con `scansioni.sh` e `muro.sh`, se li hai usati.
 
 Se hai usato il travestimento, prima annullalo con `sudo bash raspberry/travestimento.sh --undo`.
 
@@ -227,7 +259,7 @@ Esegui questi comandi sul Raspberry:
 sudo systemctl disable --now canary
 sudo rm /etc/systemd/system/canary.service
 sudo systemctl daemon-reload
-sudo rm -r /opt/canary /etc/opencanaryd /var/lib/canary /var/log/canary
+sudo rm -r /opt/canary /etc/opencanaryd /var/lib/canary /var/log/canary /var/backups/canary
 sudo userdel canary
 ```
 
@@ -242,14 +274,15 @@ sudo systemctl restart ssh
 
 ## Aggiornare
 
-Dal PC, nella cartella del progetto:
+Con l'Arduino UNO Q collegato via USB al PC Windows: doppio clic su `pannello/aggiorna-honeypot.cmd`, leggi cosa cambiera', scrivi `s` e poi la password della scheda, una sola volta. Serve internet sulla scheda.
 
-```
-git pull upstream master
-```
+- Installa la versione del PC, il rilevamento delle scansioni, le porte chiuse silenziose e la lettura via Wi-Fi.
+- Prima fa una copia in `/var/backups/canary` (tiene le ultime 2). Se un passo fallisce torna da solo alla versione di prima.
+- Alla fine controlla servizio, porte, lettura, scansioni e porte silenziose.
+- Per tornare indietro a mano: `python pannello/wifi.py --indietro`. Restano solo gli utenti di servizio e gli ultimi ritocchi del travestimento.
 
-Poi cancella la vecchia copia sul Raspberry (`rm -rf ~/canary`, altrimenti la nuova finisce dentro la vecchia), ricopia la cartella come al passo 2 e rilancia `sudo bash raspberry/install.sh`. Configurazione e registro non vengono toccati: per usare anche la nuova configurazione del progetto, cancella prima `/etc/opencanaryd/opencanary.conf`.
+Su un'altra scheda: copia la cartella come al passo 2 (cancellando prima la vecchia, `rm -rf ~/canary`) e rilancia `sudo bash raspberry/install.sh`. La configurazione esistente passa da sola ai moduli nuovi, con una copia accanto: le tue scelte restano. `aggiorna.sh` invece attiva anche le porte silenziose: non usarlo se gestisci la scheda con l'SSH vero.
 
-Attenzione: se tieni la vecchia configurazione, nel file ci sono ancora `rdp.enabled` e `rdp.port`, e il Desktop remoto nuovo non viene attivato. Sostituisci quelle due righe con `"winrdp.enabled": true` e `"winrdp.port": 3389` prima di riavviare.
+Per prendere le novita' dell'OpenCanary originale, sul PC: `git pull upstream master`.
 
 Il nostro codice sta nelle cartelle `raspberry/` (la scheda) e `pannello/` (la pagina per leggere gli eventi dal PC).

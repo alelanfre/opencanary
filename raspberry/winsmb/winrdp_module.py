@@ -8,6 +8,7 @@ from opencanary.modules.resource_limits import BoundedConnectionFactory
 from twisted.application import internet
 from twisted.internet.protocol import Factory, Protocol
 
+import strumenti
 import winrdp
 from winrdp_cert import ensure_certificate
 
@@ -35,10 +36,20 @@ class WinRDPProtocol(Protocol):
 
     def request(self, user):
         self.announced = True
-        self.record(LOG_CONNECTION, {"USERNAME": user or ""})
+        data = {"USERNAME": user or ""}
+        asked = strumenti.rdp_protocols(self.session.protocols)
+        if asked:
+            data["PROTOCOLS"] = asked
+        self.record(LOG_CONNECTION, self.tool(data))
 
     def login(self, who):
-        self.record(LOG_LOGIN, who)
+        self.record(LOG_LOGIN, self.tool(dict(who)))
+
+    def tool(self, data):
+        # CLIENT is optional: only when a tool is known.
+        if self.session.client:
+            data["CLIENT"] = self.session.client
+        return data
 
     def connectionLost(self, reason):
         if not self.announced:  # the client left before it asked for anything

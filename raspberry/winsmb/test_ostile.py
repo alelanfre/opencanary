@@ -329,5 +329,64 @@ class SmbLimitTest(unittest.TestCase):
         protocol.transport.abortConnection.assert_not_called()
 
 
+class SmbToolLogTest(unittest.TestCase):
+    """What the SMB module logs about tools (events 99001 and 99008)."""
+
+    def send(self, protocol, message):
+        protocol.dataReceived(struct.pack(">I", len(message)) + message)
+
+    def logged(self, protocol):
+        return [(c.args[0], c.kwargs["logtype"]) for c in protocol.factory.log.call_args_list]
+
+    def test_login_logs_client_and_dialect_and_never_the_proof(self):
+        protocol = smb_protocol()
+        self.send(protocol, negotiate(0x302) + b"Samba")
+        self.send(protocol, setup(HELLO))
+        self.send(protocol, setup(ntlm_type3("prova", PROOF)))
+        events = self.logged(protocol)
+        login = [data for data, kind in events if kind == 99001][0]
+        self.assertEqual(login["CLIENT"], "smbclient (Samba)")
+        self.assertEqual(login["DIALECT"], "3.0.2")
+        self.assertNotIn(PROOF, repr(events).encode("utf-8", "replace"))
+        protocol.connectionLost(None)
+        self.assertNotIn(99008, [kind for _, kind in self.logged(protocol)])
+
+    def test_negotiate_then_leave_logs_99008(self):
+        protocol = smb_protocol()
+        self.send(protocol, negotiate(0x302) + b"Samba")
+        protocol.connectionLost(None)
+        self.assertEqual(
+            self.logged(protocol)[-1],
+            ({"ACTION": "dialetti", "CLIENT": "smbclient (Samba)", "DIALECT": "3.0.2"}, 99008),
+        )
+
+    def test_closing_logs_with_the_ends_noted_at_connect_time(self):
+        protocol = smb_protocol()
+        self.send(protocol, negotiate(0x302) + b"Samba")
+        protocol.transport.getHost.side_effect = AttributeError("transport gone")
+        protocol.transport.getPeer.side_effect = AttributeError("transport gone")
+        protocol.connectionLost(None)
+        last = protocol.factory.log.call_args_list[-1]
+        self.assertEqual(last.kwargs["logtype"], 99008)
+        self.assertIn("src_host", last.kwargs)
+        self.assertNotIn("transport", last.kwargs)
+
+    def test_huge_length_from_foreign_bytes_logs_estraneo(self):
+        protocol = smb_protocol()
+        self.send(protocol, b"GET / HTTP/1.1\r\n" + bytes(60))  # read as a length: far too big
+        protocol.transport.abortConnection.assert_called_once()
+        protocol.connectionLost(None)
+        data, kind = self.logged(protocol)[-1]
+        self.assertEqual((kind, data["ACTION"]), (99008, "estraneo"))
+
+    def test_foreign_bytes_log_estraneo_when_the_connection_closes(self):
+        protocol = smb_protocol()
+        self.send(protocol, b"GET / HTTP/1.1\r\n" + bytes(60))
+        protocol.transport.abortConnection.assert_called_once()
+        protocol.connectionLost(None)
+        data, kind = self.logged(protocol)[-1]
+        self.assertEqual((kind, data["ACTION"], data["CLIENT"], data["DIALECT"]), (99008, "estraneo", "", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

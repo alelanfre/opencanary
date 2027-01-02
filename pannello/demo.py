@@ -156,6 +156,32 @@ def scansione(now):
     return board(owner_events(now) + [event(now, 300, 99010, ATTACKER, -1, PORTS=[21, 23, 25, 80, 110, 143, 443, 993, 3306, 5900, 8080, 8443], COUNT=60)])
 
 
+def strumenti(now):
+    # every kind of event added for the tools and the new services; all names invented
+    tool = "192.168.1.74"  # looks for the PC, then tries a key and a password
+    hidden = "192.168.1.76"  # a hidden scan and a UDP scan
+    smb = "192.168.1.77"  # a share probe with an old-protocol tool
+    windows = "192.168.1.78"  # a login with a tool, and a remote desktop try
+    fingerprint = "SHA256:DEMOdemoDEMOdemoDEMOdemoDEMOdemoDEMOdemo000"
+    lines = owner_events(now) + [
+        event(now, 3300, 99005, tool, 135, src_port=52010, ACTION="elenco", INTERFACE="e1af8308-5d1f-11c9-91a4-08002b14a0fa"),
+        event(now, 3000, 4000, tool, 22, src_port=52020),
+        event(now, 2999, 4001, tool, 22, src_port=52020, REMOTEVERSION="SSH-2.0-libssh_0.9", CLIENT="libssh (spesso Hydra)"),
+        event(now, 2990, 99004, tool, 22, src_port=52020, USERNAME="root", KEYTYPE="ssh-ed25519", FINGERPRINT=fingerprint, REMOTEVERSION="SSH-2.0-libssh_0.9"),
+        event(now, 1500, 99006, windows, 139, src_port=52300, CALLED="*SMBSERVER", CALLING="PC-DEMO"),
+        event(now, 1200, 99007, windows, 137, PROTOCOL="NetBIOS", QUERY="DESKTOP-TEST000", TYPE="nome"),
+        event(now, 1100, 99007, windows, 5355, PROTOCOL="LLMNR", QUERY="DESKTOP-TEST000", TYPE="indirizzo"),
+        event(now, 900, 99009, windows, 7680, src_port=52301),
+        event(now, 800, 99000, smb, 445, src_port=52500),
+        event(now, 799, 99008, smb, 445, src_port=52500, ACTION="SMB1", CLIENT="Nmap"),
+        event(now, 700, 99010, hidden, -1, PORTS=[21, 22, 80, 443], COUNT=4, KIND="nascosta"),
+        event(now, 600, 99010, hidden, -1, PORTS=[53, 123, 161], COUNT=12, KIND="udp"),
+        event(now, 500, 99001, windows, 445, src_port=52600, USERNAME="utente", DOMAIN="", WORKSTATION="DESKTOP-TEST000", CLIENT="Impacket", DIALECT="3.1.1"),
+        event(now, 480, 99003, windows, 3389, src_port=52700, USERNAME="admin", WORKSTATION="DESKTOP-TEST000", CLIENT="Hydra"),
+    ]
+    return board(lines)
+
+
 def vuoto(now):
     return board([])
 
@@ -254,6 +280,7 @@ SCENES = {
     "rientro": rientro,
     "ostile": ostile,
     "spento": spento,
+    "strumenti": strumenti,
 }
 STATES = {"usb": "unauthorized", "senza-adb": "no-adb", "senza-wifi": "no-wifi"}  # states the scene cannot show by itself
 

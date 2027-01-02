@@ -341,6 +341,15 @@ class WinRDPTest(unittest.TestCase):
         self.session.feed(x224(b"alice", 0x02))
         self.assertEqual(self.requests, ["alice"])
 
+    def test_cookie_naming_a_tool_sets_the_client(self):
+        self.session.feed(x224(b"hydra", 0x0B))
+        self.assertEqual(self.session.client, "Hydra")
+        self.assertEqual(self.session.protocols, 0x0B)
+
+    def test_plain_cookie_sets_no_client(self):
+        self.session.feed(x224(b"alice", 0x0B))
+        self.assertIsNone(self.session.client)
+
     def test_cookie_is_latin1_and_long_names_fit_the_frame(self):
         self.session.feed(x224(b"\xe0lice", 0x08))
         self.assertEqual(self.requests, ["\u00e0lice"])

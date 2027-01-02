@@ -96,6 +96,45 @@ def port_list(data):
     return text + (" e un’altra" if more == 1 else f" e altre {more}")
 
 
+RPC_ACTIONS = {
+    "collegamento": "Si è collegato ai servizi di Windows",
+    "bind": "Si è collegato ai servizi di Windows",
+    "estraneo": "Ha mandato dati che i servizi di Windows non capiscono",
+    "nome": "Ha chiesto il nome del PC",
+    "elenco": "Ha chiesto l’elenco dei servizi",
+}
+SMB_ACTIONS = {
+    "SMB1": "Ha cercato una vecchia falla di Windows (SMB1)",
+    "dialetti": "Ha chiesto quali versioni della condivisione file usa il PC e se n’è andato",
+    "estraneo": "Ha mandato dati che la condivisione file non capisce",
+}
+NAME_ACTIONS = {
+    "nome": "Ha cercato il nome del finto PC",
+    "stato": "Ha chiesto lo stato dei nomi del finto PC",
+    "indirizzo": "Ha cercato l’indirizzo del finto PC",
+}
+SCAN_ACTIONS = {
+    "nascosta": "Ha cercato porte aperte di nascosto",
+    "udp": "Ha cercato porte aperte (UDP)",
+}
+NAME_SERVICE = "Nome in rete"  # name lookups are not port scans
+
+
+def plain(data, key):
+    """Text from the log, cut to 256 characters; None when absent or not text."""
+    value = data.get(key)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()[:256]
+
+
+def note(row, data, key, name):
+    """Copy one optional text of the log into the row."""
+    value = plain(data, key)
+    if value is not None:
+        row[name] = value
+
+
 def parse_events(lines):
     """Turn raw log lines into rows for the page, newest first."""
     raw = []
@@ -133,23 +172,31 @@ def parse_events(lines):
             value = data.get(key)
             return None if value is None else str(value)
 
-        if kind in (4000, 4001, 4002):
+        if kind in (4000, 4001, 4002, 99004):
             key = (event.get("src_host"), event.get("src_port"))
             if kind == 4000:
                 ssh.pop(key, None)
-            previous = ssh.get(key)
-            if previous is None or (kind == 4002 and previous["level"] == "alto"):
+            previous = ssh.get(key)  # [row, a password was tried on it]
+            if previous is None or (kind == 4002 and previous[1]):
                 row.update(service="SSH", level="medio")
                 row["what"] = "Si è collegato senza provare password"
                 rows.append(row)
-                ssh[key] = row
-            else:
-                row = previous
+                previous = ssh[key] = [row, False]
+            row = previous[0]
             row["client"] = text("REMOTEVERSION") or row["client"]
+            note(row, data, "CLIENT", "tool")
             if kind == 4002:
+                previous[1] = True
                 row["time"] = when  # a password is news even on a known connection
                 row.update(level="alto", what="Ha provato ad accedere")
                 row.update(user=text("USERNAME"), password=text("PASSWORD"))
+            elif kind == 99004:  # a key is an attempt too; it keeps a password already tried
+                row["time"] = when
+                row["level"] = "alto"
+                if not previous[1]:
+                    row["what"] = "Ha provato a entrare con una chiave"
+                    note(row, data, "USERNAME", "user")
+                note(row, data, "FINGERPRINT", "fingerprint")
             continue
 
         if kind in (99000, 99001):
@@ -166,10 +213,27 @@ def parse_events(lines):
                 row["time"] = when  # an access attempt is news even on a known connection
                 row["device"] = text("WORKSTATION") or row["device"]
                 row["user"] = text("USERNAME")
+                note(row, data, "CLIENT", "tool")
+                note(row, data, "DIALECT", "dialect")
                 if row["user"]:
                     row.update(level="alto", what="Ha provato ad accedere")
                 else:  # empty name: Windows only asked for the list of folders
                     row.update(level="medio", what="Ha chiesto l’elenco delle cartelle senza dare un nome")
+            continue
+
+        if kind == 99008:
+            key = (event.get("src_host"), event.get("src_port"))
+            previous = shares.get(key)
+            if previous is None:  # the connection opened before this log was read
+                row.update(service="Condivisione file", level="medio")
+                rows.append(row)
+                shares[key] = row
+            else:
+                row = previous
+            if row["level"] != "alto":  # a login already logged is the bigger news
+                row.update(level="medio", what=SMB_ACTIONS.get(plain(data, "ACTION"), "Ha mandato dati alla condivisione file"))
+            note(row, data, "CLIENT", "tool")
+            note(row, data, "DIALECT", "dialect")
             continue
 
         if kind in (99002, 99003):
@@ -182,6 +246,8 @@ def parse_events(lines):
                 rows.append(row)
                 state = remote[key] = [row, False]
             row = state[0]
+            note(row, data, "CLIENT", "tool")
+            note(row, data, "PROTOCOLS", "protocol")
             if kind == 99003:
                 row["time"] = when  # an access attempt is news even on a known connection
                 row["device"] = text("WORKSTATION") or row["device"]
@@ -193,8 +259,33 @@ def parse_events(lines):
                     row.update(level="medio", what="Ha chiesto di entrare senza dare un nome")
             continue
 
+        if kind == 99005:  # port 135: one row per connection, with its most telling action
+            row.update(service="Porta 135", level="medio", what=RPC_ACTIONS.get(plain(data, "ACTION"), "Ha bussato alla porta 135 (servizi di Windows)"))
+            rows.append(row)
+            continue
+
+        if kind == 99006:  # port 139: the name the client gave, if any
+            calling = plain(data, "CALLING")
+            row.update(service="Porta 139", level="medio", what="Ha bussato alla porta 139 (condivisione file)")
+            if calling:
+                row.update(what="Ha bussato alla porta 139 (condivisione file) dando un nome", device=calling)
+            rows.append(row)
+            continue
+
+        if kind == 99007:  # a question about our name on the network (NetBIOS or LLMNR)
+            row.update(service=NAME_SERVICE, level="basso", what=NAME_ACTIONS.get(plain(data, "TYPE"), "Ha cercato un nome sulla rete"))
+            note(row, data, "PROTOCOL", "protocol")
+            note(row, data, "QUERY", "asked")
+            rows.append(row)
+            continue
+
+        if kind == 99009:  # port 7680: it accepts and keeps quiet
+            row.update(service="Porta 7680", level="basso", what="Ha bussato alla porta 7680 (Ottimizzazione recapito)")
+            rows.append(row)
+            continue
+
         if kind == 99010:
-            row.update(service="Scansione di porte", level="medio", what="Ha cercato porte aperte")
+            row.update(service="Scansione di porte", level="medio", what=SCAN_ACTIONS.get(plain(data, "KIND"), "Ha cercato porte aperte"))
             row["ports"] = port_list(data)
             rows.append(row)
             continue
@@ -273,9 +364,10 @@ def analyse(rows):
             if len(recent) == ALERT_COUNT and (when - recent[0]).total_seconds() <= ALERT_SECONDS:
                 stat["automatic"] = row["time"]
         window, count = scans.setdefault(source, (deque(), Counter()))
-        window.append((when, row["service"]))
-        count[row["service"]] += 1
-        while (when - window[0][0]).total_seconds() > SCAN_SECONDS:
+        if row["service"] != NAME_SERVICE:  # a name lookup is not a port scan
+            window.append((when, row["service"]))
+            count[row["service"]] += 1
+        while window and (when - window[0][0]).total_seconds() > SCAN_SECONDS:
             service = window.popleft()[1]
             count[service] -= 1
             if count[service] == 0:

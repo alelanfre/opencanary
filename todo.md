@@ -6,16 +6,17 @@
   3. Rinominalo con il nome del finto PC, scritto sulla scheda nel file `/etc/opencanaryd/name`. Se non si puo' rinominare, eliminalo dall'elenco.
   4. Controlla con `nslookup 192.168.1.21`: non deve piu' comparire `eyde`.
 
-- [ ] **Provare la scheda staccata dal PC (domani, 1 gennaio 2027).** La lettura via Wi-Fi e' attiva e funziona con il cavo ancora collegato.
+- [ ] **Provare la scheda staccata dal PC (era prevista per il 1 gennaio 2027).** La lettura via Wi-Fi e' attiva e funziona con il cavo ancora collegato.
   1. Stacca la scheda dal PC e collegala a un alimentatore USB-C da 5 V e 3 A, dove prende bene il Wi-Fi.
   2. Aspetta un paio di minuti.
   3. Apri il pannello con `pannello/avvia.cmd` e tocca lo stato in alto: alla voce Collegamento deve comparire "Wi-Fi".
   4. Se non torna, ricollega il cavo al PC: gli eventi si leggono di nuovo da li'.
 
-- [ ] **Attivare il rilevamento delle scansioni sulla scheda.** Provato solo a pezzi in un contenitore.
-  1. Con il cavo USB collegato, fai doppio clic su `pannello/attiva-scansioni.cmd` e scrivi la password della scheda (una sola volta).
-  2. Controlla con `pannello/controlla.cmd`: scansioni "attivo" e comando di lettura "aggiornato".
+- [ ] **Portare sulla scheda tutta la versione nuova** (scansioni comprese). Provata a pezzi sulla scheda senza installarla; l'aggiornamento completo non e' ancora stato fatto.
+  1. Con il cavo USB collegato, fai doppio clic su `pannello/aggiorna-honeypot.cmd`, rispondi `s` e scrivi la password della scheda (una sola volta).
+  2. Controlla con `pannello/controlla.cmd`: moduli nuovi "si", scansioni e muro "attivo", comando di lettura "aggiornato".
   3. Fai una scansione vera dal PC e guarda se compare nel pannello.
+  4. Se qualcosa non va: `python pannello/wifi.py --indietro`.
 - [ ] **Accendere, se vuoi, l'avvio automatico del pannello** con `pannello/avvio-automatico.cmd`.
 
 Non scrivere qui il nome del finto PC: il progetto su GitHub e' pubblico.
@@ -279,3 +280,150 @@ Scritti tutti. I punti 116-120 iniziano a lavorare solo dopo l'attivazione sulla
 - [x] 198. Tabella «Se qualcosa non va».
 - [x] 199. Pagina sulla sicurezza (`SICUREZZA.md`).
 - [x] 200. Elenco delle novità (`NOVITA.md`).
+
+## Altri 100 miglioramenti, solo honeypot (1 gennaio 2027)
+
+Scritti tutti. **Nessuno e' ancora attivo sulla scheda**: serve l'aggiornamento qui sopra.
+
+- Provato sulla scheda, in una cartella temporanea: SSH con client veri, porte 135, 139, 445 e 7680 uguali al Windows 11 di riferimento in 16 confronti, nomi in rete, regole del muro e delle scansioni in una rete isolata.
+- Provato solo con comandi finti: aggiornamento, ritorno indietro, travestimento (267, 268). Manca anche la prova dopo un riavvio della scheda.
+- Non confrontato con un vero Windows: nomi in rete (236-239) e Desktop remoto. Le firme dei programmi d'attacco (247-256) seguono cio' che dichiarano, senza prove con i programmi veri.
+
+### SSH
+
+- [x] 201. Saluto e versione come OpenSSH per Windows.
+- [x] 202. Niente algoritmi antichi.
+- [x] 203. Tre chiavi del server, create una volta e riusate.
+- [x] 204. Algoritmi nell'ordine di OpenSSH 9.5.
+- [x] 205. Stessi metodi di accesso di Windows.
+- [x] 206. Accesso a domanda e risposta funzionante.
+- [x] 207. Al massimo 6 tentativi.
+- [x] 208. Chiavi provate registrate con l'impronta.
+- [x] 209. Attesa credibile prima del rifiuto.
+- [x] 210. Limite di tempo e di connessioni per dispositivo.
+- [x] 211. Risposta corretta a chi non parla SSH.
+- [x] 212. Saluti ostili o lunghissimi senza danni.
+
+### Porta 135
+
+- [x] 213. Collegamento come Windows 11.
+- [x] 214. Piu' formati di dati, come nel riferimento.
+- [x] 215. Servizi sconosciuti rifiutati come Windows.
+- [x] 216. Nome e indirizzo del finto PC.
+- [x] 217. Elenco dei servizi, a pezzi se richiesto.
+- [x] 218. Ricerca di un servizio non presente.
+- [x] 219. Errore uguale a Windows per richieste sbagliate.
+- [x] 220. Silenzio con dati estranei.
+- [x] 221. Messaggi a pezzi e richieste ripetute.
+- [x] 222. Un solo evento per collegamento.
+- [x] 223. Limiti di grandezza e numero.
+- [x] 224. Confronto con la cattura di un vero Windows.
+
+### Porte 139 e 7680
+
+- [x] 225. Lettura dei nomi NetBIOS.
+- [x] 226. Nomi sbagliati rifiutati come Windows.
+- [x] 227. Nome giusto accettato.
+- [x] 228. Nome giusto con tipo sbagliato rifiutato.
+- [x] 229. Primo messaggio non valido rifiutato.
+- [x] 230. Messaggi di presenza ignorati.
+- [x] 231. Condivisione file vera dentro la 139.
+- [x] 232. Accesso registrato senza la prova della password.
+- [x] 233. Nomi chiesti e dichiarati nel registro.
+- [x] 234. Porta 7680 silenziosa.
+- [x] 235. Limiti di lunghezza e tempo.
+
+### Nomi in rete
+
+- [x] 236. Stato dei nomi, con la scheda di rete.
+- [x] 237. Risposta al nome NetBIOS.
+- [x] 238. Risposta al nome LLMNR.
+- [x] 239. Risposta vuota per IPv6.
+- [x] 240. Silenzio per ogni altro nome.
+- [x] 241. Solo rete locale.
+- [x] 242. Domande malformate ignorate.
+- [x] 243. Un evento ogni 10 minuti per dispositivo.
+- [x] 244. Attesa casuale come da specifica.
+- [x] 245. Indirizzo proprio ricavato da solo.
+- [x] 246. Porta occupata segnalata senza fermare il resto.
+
+### Riconoscere gli strumenti
+
+- [x] 247. Programmi SSH.
+- [x] 248. Versione di Windows dichiarata.
+- [x] 249. Impacket, con prudenza.
+- [x] 250. smbclient.
+- [x] 251. Nmap.
+- [x] 252. Versione della condivisione file usata.
+- [x] 253. Chi cerca il vecchio SMB1.
+- [x] 254. Chi chiede le versioni e se ne va.
+- [x] 255. Dati estranei sulla 445.
+- [x] 256. Desktop remoto: protezione chiesta e programma.
+- [x] 257. Mai prove di password nel registro.
+
+### Porte silenziose e scansioni
+
+- [x] 258. Porte chiuse silenziose (`muro.sh`).
+- [x] 259. Collegamenti in corso, rete e ping salvi.
+- [x] 260. Solo porte finte raggiungibili.
+- [x] 261. Anche IPv6.
+- [x] 262. Rete intatta se le regole non si caricano.
+- [x] 263. Cavo USB e programmi interni non toccati.
+- [x] 264. Scansioni nascoste.
+- [x] 265. Scansioni UDP.
+- [x] 266. Eventi separati per tipo.
+- [x] 267. Si presenta al router come Windows.
+- [x] 268. Orologio da time.windows.com.
+
+### Installazione e aggiornamento
+
+- [x] 269. Configurazione e pacchetto con i moduli nuovi.
+- [x] 270. Vecchia configurazione adattata senza perdere le scelte.
+- [x] 271. Copia con data prima di cambiare.
+- [x] 272. Configurazioni illeggibili mai toccate.
+- [x] 273. Mai due servizi sulla stessa porta.
+- [x] 274. Un solo script (`aggiorna.sh`).
+- [x] 275. Ritorno automatico se qualcosa fallisce.
+- [x] 276. Ritorno a mano e controllo dello spazio.
+- [x] 277. Controllo finale delle porte.
+- [x] 278. Installazione piu' rapida.
+- [x] 279. `controllo.sh` conosce le novita'.
+
+### Pannello
+
+- [x] 280. Chiavi SSH.
+- [x] 281. Porta 135.
+- [x] 282. Porta 139.
+- [x] 283. Nome in rete.
+- [x] 284. Condivisione file toccata senza accesso.
+- [x] 285. Porta 7680.
+- [x] 286. Programma riconosciuto nei dettagli.
+- [x] 287. Scansioni nascoste e UDP.
+- [x] 288. Strumenti e percorso d'attacco.
+- [x] 289. Icone e spiegazioni.
+- [x] 290. Scena dimostrativa `strumenti`.
+
+### Un solo clic e prove d'insieme
+
+- [x] 291. `aggiorna-honeypot.cmd`.
+- [x] 292. Elenco dei cambiamenti e conferma.
+- [x] 293. Verifica finale.
+- [x] 294. `--indietro`.
+- [x] 295. Stato con moduli e muro.
+- [x] 296. File temporanei sempre tolti.
+- [x] 297. Prove di ogni esito.
+- [x] 298. Stesso nome e stessa versione ovunque.
+- [x] 299. Confronto con un vero Windows (`confronta.py`).
+- [x] 300. Controllo delle porte silenziose.
+
+### Correzioni dopo la revisione (2 gennaio 2027)
+
+- [x] Nomi in rete: se all'avvio manca il Wi-Fi, riprova ogni 30 secondi.
+- [x] SSH: chiude al sesto rifiuto, così nessuna password resta fuori dal registro.
+- [x] SMB: chi offre anche SMB2 non viene più segnato come vecchio SMB1.
+- [x] Migrazione: passa ai moduli nuovi anche Desktop remoto e porta 445 della prima configurazione.
+- [x] Migrazione: le porte di `tcpbanner` spento non contano più come servite.
+- [x] Muro: le porte UDP vengono dalla configurazione.
+- [x] Verifica finale: usa le porte della configurazione della scheda, compresa la 3389.
+- [x] Pannello: gli strumenti solo ipotizzati non alzano più l'allarme.
+- [x] Pannello: "Ha solo aperto la pagina" compare solo per la pagina web.

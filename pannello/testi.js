@@ -38,6 +38,14 @@ const SERVICES = {
   'Scansione di porte': {
     icon: 'search',
     text: 'Ha provato molte porte per vedere quali rispondono. Di solito è il primo passo di chi cerca un punto debole. Può farlo anche un programma che elenca i dispositivi di casa.'
+  },
+  'Nome in rete': {
+    icon: 'network',
+    text: 'Windows chiede sulla rete il nome dei computer vicini. Chi attacca lo fa per sapere come si chiama questo PC e se è Windows. Di solito è una richiesta normale, ma non dovrebbe arrivare da dispositivi che non riconosci.'
+  },
+  'Porta 7680': {
+    icon: 'door',
+    text: 'È la porta di Windows per l’ottimizzazione della consegna, usata per scaricare aggiornamenti tra PC. Qui il servizio è finto: accetta la connessione, sta zitto e la chiude appena riceve qualcosa che non capisce.'
   }
 };
 
@@ -107,7 +115,13 @@ const GLOSSARY = [
   ['Scansione', 'Il controllo di molti indirizzi o porte per vedere cosa risponde. Di solito lo fa un programma, che passa in rassegna tante possibilità in poco tempo.'],
   ['Attacco automatico', 'Un tentativo fatto da un programma senza una persona davanti, che ripete le stesse prove su molti indirizzi. Non vuol dire che qualcuno ce l’abbia proprio con te.'],
   ['Utente', 'Il nome con cui si accede a un PC o a un servizio, insieme alla password. Chi attacca prova spesso nomi comuni, come admin o user.'],
-  ['Programma usato', 'Il software che ha fatto la richiesta, per esempio un browser o uno strumento automatico. Il pannello lo ricava da come il dispositivo si presenta.']
+  ['Programma usato', 'Il software che ha fatto la richiesta, per esempio un browser o uno strumento automatico. Il pannello lo ricava da come il dispositivo si presenta.'],
+  ['Chiave SSH', 'Un modo di entrare in SSH senza scrivere la password, con un file che fa da chiave. Qui indica un tentativo che si presenta con una chiave, senza password.'],
+  ['Impronta', 'Un codice corto che identifica una chiave, come una specie di firma. Serve a capire se due tentativi vengono dalla stessa chiave.'],
+  ['Nome in rete', 'Il modo in cui i PC di una rete si chiedono il nome a vicenda, senza server. Il pannello registra quando qualcuno cerca il nome di questo PC finto.'],
+  ['SMB1', 'Una versione molto vecchia della condivisione file di Windows, con falle note che chi attacca cerca ancora. Oggi non dovrebbe essere più usata.'],
+  ['Strumento d’attacco', 'Un programma fatto per provare password o cercare falle in automatico, per esempio Hydra, Nmap o Impacket. Il pannello lo riconosce dal nome che il programma si dà.'],
+  ['Percorso d’attacco', 'Succede quando lo stesso dispositivo cerca prima il PC (porta 135 o scansione di porte) e poi prova ad entrare entro un’ora. È una sequenza tipica di chi sta provando a entrare.']
 ];
 
 // Turns the client identification text into a short, readable name.

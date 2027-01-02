@@ -24,25 +24,25 @@ def posix(path):
 
 
 GOOD = dict(canary="active", enabled="enabled", avahi="inactive", ssh="inactive",
-            lettura="active", scansioni="active", ports=[22, 135, 139, 445, 3389],
+            lettura="active", scansioni="active", muro="active",
+            ports=[22, 135, 139, 445, 3389, 7680], udp=[137, 5355],
             free="5000", ntp="yes", ttl="128", host="DESKTOP-TEST01")
 BROKEN = dict(GOOD, canary="inactive", enabled="disabled", avahi="active", ports=[22, 135, 139, 3389],
-              free="120", ntp="no", ttl="64", host="raspberrypi", lettura="inactive", scansioni=None)
+              udp=[], free="120", ntp="no", ttl="64", host="raspberrypi", lettura="inactive",
+              scansioni=None, muro="inactive")
+
+
+UNITS = (("canary-lettura", "lettura"), ("canary-scansioni", "scansioni"), ("canary-muro", "muro"))
 
 
 def write_fakes(folder, s):
     """Fake systemctl, ss, df, timedatectl, sysctl and hostname with the given answers."""
-    units = []
-    if s["lettura"] is not None:
-        units.append("canary-lettura")
-    if s["scansioni"] is not None:
-        units.append("canary-scansioni")
     listed = "".join(f'  "list-unit-files {u}.service --no-legend") echo "{u}.service enabled enabled" ;;\n'
-                     for u in units)
+                     for u, k in UNITS if s[k] is not None)
     states = "".join(f'  "is-active {u}") echo {s[k]} ;;\n'
-                     for u, k in (("canary-lettura", "lettura"), ("canary-scansioni", "scansioni"))
-                     if s[k] is not None)
+                     for u, k in UNITS if s[k] is not None)
     listen = "".join(f"LISTEN 0 128 0.0.0.0:{p} 0.0.0.0:*\nLISTEN 0 128 [::]:{p} [::]:*\n" for p in s["ports"])
+    udp = "".join(f"UNCONN 0 0 0.0.0.0:{p} 0.0.0.0:*\n" for p in s["udp"])
     fakes = {
         "systemctl": (f'case "$*" in\n'
                       f'  "is-active canary") echo {s["canary"]} ;;\n'
@@ -52,7 +52,11 @@ def write_fakes(folder, s):
                       f'{listed}{states}'
                       f'  *) echo inactive ;;\n'
                       f'esac\n'),
-        "ss": f"cat <<'EOF'\n{listen}EOF\n",
+        # TCP and UDP answers differ: the script asks with -t or -u
+        "ss": (f'case "$*" in\n'
+               f"  *u*) cat <<'EOF'\n{udp}EOF\n ;;\n"
+               f"  *) cat <<'EOF'\n{listen}EOF\n ;;\n"
+               f'esac\n'),
         "df": (f'echo "Filesystem 1M-blocks Used Available Capacity Mounted on"\n'
                f'echo "/dev/root 29000 10000 {s["free"]} 26% /"\n'),
         "timedatectl": f"echo {s['ntp']}\n",
@@ -87,6 +91,10 @@ class ControlloTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip().splitlines()[-1], "Tutto a posto")
         self.assertIn("[ok] porta 445 in ascolto", result.stdout)
         self.assertIn("[ok] canary-scansioni attivo", result.stdout)
+        self.assertIn("[ok] porta 7680 in ascolto", result.stdout)
+        self.assertIn("[ok] porta UDP 137 in ascolto", result.stdout)
+        self.assertIn("[ok] porta UDP 5355 in ascolto", result.stdout)
+        self.assertIn("[ok] canary-muro attivo", result.stdout)
         self.assertNotIn("DESKTOP-TEST01", result.stdout)
 
     def test_guasti_e_servizi_non_installati(self):
@@ -101,8 +109,12 @@ class ControlloTest(unittest.TestCase):
         self.assertIn("[!!] avahi-daemon attivo", out)
         self.assertIn("[!!] nome della scheda non inizia con DESKTOP-", out)
         self.assertIn("[!!] canary-lettura installato ma non attivo", out)
+        self.assertIn("[!!] porta 7680 non in ascolto", out)
+        self.assertIn("[!!] porta UDP 137 non in ascolto", out)
+        self.assertIn("[!!] porta UDP 5355 non in ascolto", out)
+        self.assertIn("[!!] canary-muro installato ma non attivo", out)
         self.assertIn("[--] canary-scansioni: non installato", out)
-        self.assertEqual(out.strip().splitlines()[-1], "Problemi trovati: 8")
+        self.assertEqual(out.strip().splitlines()[-1], "Problemi trovati: 12")
         self.assertNotIn("raspberrypi", out)
 
     def test_comandi_mancanti_non_bloccano_lo_script(self):

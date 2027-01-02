@@ -10,6 +10,8 @@ import struct
 import time
 import uuid
 
+import strumenti
+
 MAX_MESSAGE = 0x10000
 
 NEGOTIATE, SESSION_SETUP, CANCEL = 0, 1, 12
@@ -99,11 +101,39 @@ class Session:
         self.guid = uuid.uuid5(uuid.NAMESPACE_DNS, name).bytes_le
         self.dialect = None
         self.session_id = 0
+        self.offered = ()  # dialects the client offered
+        self.first = b""  # its first message, cut, for naming the tool
+        self.client = None  # tool or Windows version, once known
+        self.hint = None  # "SMB1", "dialetti" or "estraneo", if seen
+
+    def _note(self, kind):
+        if self.hint is None:
+            self.hint = kind
+
+    def tool(self):
+        """CLIENT and DIALECT for the log: only what is known."""
+        found = {}
+        if self.client:
+            found["CLIENT"] = self.client
+        dialect = strumenti.dialect_name(self.dialect or 0)
+        if dialect:
+            found["DIALECT"] = dialect
+        return found
+
+    def refused(self):
+        """The framing itself is wrong: the bytes are not SMB at all."""
+        self._note("estraneo")
+
+    def _learn(self, ntlm=None):
+        self.client = strumenti.smb_client(ntlm, self.offered, self.first) or self.client
 
     def reply(self, message):
+        if not self.first:
+            self.first = bytes(message[:512])
         if message[:4] == b"\xffSMB":
             return self._smb1(message)
         if message[:4] != b"\xfeSMB" or len(message) < 64:
+            self._note("estraneo")
             raise ValueError("not SMB2")
         command = struct.unpack_from("<H", message, 12)[0]
         if command == CANCEL:
@@ -130,6 +160,10 @@ class Session:
 
     def _smb1(self, message):
         # Windows 11 has no SMB1: it only accepts the offer to move to SMB2.
+        # Who offers that is an ordinary client; the others want the old version.
+        moves_on = b"\x02SMB 2.???\0" in message or b"\x02SMB 2.002\0" in message
+        self._note("dialetti" if moves_on else "SMB1")
+        self._learn()
         if message[4:5] != b"\x72" or self.dialect is not None:
             raise ValueError("SMB1")
         if b"\x02SMB 2.???\0" in message:
@@ -156,6 +190,9 @@ class Session:
             if not number:
                 return self._answer(message, INVALID_PARAMETER, ERROR_BODY)
         self.dialect = dialect
+        self.offered = offered
+        self._learn()
+        self._note("dialetti")
         body = self._negotiate_body(capabilities, contexts, number)
         return self._answer(message, 0, body)
 
@@ -216,6 +253,7 @@ class Session:
             step = struct.unpack_from("<I", ntlm, 8)[0]
             if step == 3:
                 who = ntlm_identity(ntlm)
+                self._learn(ntlm)
                 self.on_login(who)
                 status = LOGON_FAILURE if who["USERNAME"] else ACCESS_DENIED
                 return self._answer(message, status, ERROR_BODY)

@@ -1,3 +1,26 @@
+# Novità dell'honeypot (201-300)
+
+Questa serie riguarda il finto PC. Le novità sulla scheda partono dopo `aggiorna-honeypot.cmd`.
+
+## Un finto PC più credibile
+
+- L'SSH si presenta come quello di Windows, rifiuta dopo 6 tentativi e registra anche le chiavi provate.
+- Le porte 135, 139 e 7680 rispondono come un vero Windows 11, invece di limitarsi a registrare.
+- Chi cerca in rete il nome del finto PC riceve risposta. Per ogni altro nome il finto PC tace.
+- Le porte chiuse non rispondono più, come con il firewall di Windows.
+- La scheda si presenta al router come un PC Windows.
+
+## Attacchi riconosciuti meglio
+
+- Il pannello indica il programma usato, se si riconosce: Hydra, Nmap, Impacket, PuTTY e altri. È un indizio, può sbagliare.
+- Segnala chi cerca il vecchio SMB1, le scansioni nascoste e quelle UDP.
+- «Percorso d'attacco»: lo stesso dispositivo prima cerca il PC e poi prova ad entrare entro un'ora.
+
+## Aggiornamento
+
+- `aggiorna-honeypot.cmd` fa tutto con una sola password, con copia di sicurezza e ritorno automatico se qualcosa fallisce.
+- `controlla.cmd` dice anche se i moduli nuovi e le porte silenziose sono attivi.
+
 # Novità del pannello (101-200)
 
 Le migliorie di questa serie, raggruppate per tema. Ogni riga dice cosa cambia per te.

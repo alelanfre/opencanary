@@ -257,6 +257,40 @@ test('all scripts of index.html parse together with no top-level name declared t
   assert.doesNotThrow(() => new vm.Script(all, { filename: 'all-scripts.js' }));
 });
 
+test('summary: only web page events are described as opening the page', () => {
+  const say = (...services) => fn('summary')(services.map(service => ({ service, level: 'basso' })), null, false);
+  assert.equal(say('Pagina web', 'Pagina web'), 'Ha solo aperto la pagina');
+  assert.ok(!say('Pagina web', 'Nomi in rete').includes('pagina'));
+});
+test('indagine: name lookups alone are not "visits to the fake page"', () => {
+  const evs = [{ time: iso(2026, 6, 10, 9, 0), source: '192.168.1.30', service: 'Nome in rete', level: 'basso', what: 'Ha cercato il nome del finto PC' }];
+  const score = plain(fn('indagineScore')(evs, {}, false, false));
+  assert.ok(!score.reasons.some(r => r.includes('finta pagina')), score.reasons.join(' | '));
+  assert.ok(score.reasons.some(r => r.includes('richieste leggere')), score.reasons.join(' | '));
+});
+
+test('indagine: an attack tool and a search followed by a login raise the level', () => {
+  const evs = [{ time: iso(2026, 6, 10, 9, 0), source: '192.168.1.74', service: 'SSH', level: 'alto', what: 'Ha provato a entrare con una chiave', fingerprint: 'SHA256:x' }];
+  const score = plain(fn('indagineScore')(evs, { tool: 'Hydra', path: iso(2026, 6, 10, 9, 0) }, false, false));
+  assert.equal(score.level, 'Molto');  // login 2 + tool 2 + path 2
+  assert.ok(score.reasons.some(r => r.includes('Hydra')), score.reasons.join(' | '));
+});
+
+test('indagine: a known device with only a tool is still scored', () => {
+  const evs = [{ time: iso(2026, 6, 10, 9, 0), source: '192.168.1.30', service: 'Porta 135', level: 'medio', what: 'Ha chiesto l’elenco dei servizi' }];
+  const score = plain(fn('indagineScore')(evs, { tool: 'Nmap' }, true, false));
+  assert.notEqual(score.level, 'Poco');
+});
+
+test('adviceOf: the telling events get their own advice, old port 135 knocks do not claim a request', () => {
+  const advice = e => fn('adviceOf')({ level: 'medio', service: 'Condivisione file', what: 'Ha cercato una vecchia falla di Windows (SMB1)', ...e });
+  assert.match(advice({}), /vecchia versione/);
+  assert.match(advice({ what: 'Ha chiesto quali versioni della condivisione file usa il PC e se n’è andato' }), /insolit/);
+  assert.match(advice({ what: 'Si è collegato alla condivisione file, senza provare ad accedere' }), /Ha verificato se/);
+  assert.match(advice({ service: 'Porta 135', what: 'Ha bussato alla porta 135 (servizi di Windows)' }), /Ha contattato i servizi/);
+  assert.match(advice({ level: 'alto', service: 'SSH', what: 'Ha provato a entrare con una chiave', fingerprint: 'SHA256:x', password: null }), /in SSH con una chiave/);
+});
+
 let failed = 0;
 for (const [name, body] of tests) {
   try {

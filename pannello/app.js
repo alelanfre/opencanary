@@ -10,6 +10,7 @@ const ICONS = {
   key: 'M14.500 9.500a4 4 0 1 0-4 4c.8 0 1.500-.2 2.200-.6L15 15h2v2h2v2h2v-3l-6.900-5c.3-.5.4-1 .4-1.500zM9 9v.01',
   web: 'M3 5h18v14H3zM3 9h18',
   door: 'M5 21h14M7 21V4h10v17M13.500 12v.01',
+  network: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
   pc: 'M3 5h18v11H3zM8 20h8M12 16v4',
   unknown: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.500v.01',
   down: 'M6 9l6 6 6-6',
@@ -177,6 +178,30 @@ const ADVICE = {
 const ADVICE_SHARE = 'Un computer ha provato a entrare nella finta condivisione file. Windows può inviare da solo il nome di chi lo usa appena si apre questo indirizzo, quindi controlla prima se è un dispositivo di casa. La password non è leggibile.';
 const ADVICE_RDP = 'Qualcuno ha inserito un nome utente e una password per entrare in Desktop remoto. La password viaggia protetta e non è leggibile.';
 const ADVICE_SCAN = 'Ha controllato quali porte di questo PC rispondono. Se non riconosci il dispositivo, scopri di chi è.';
+const ADVICE_KEY = 'Ha provato a entrare in SSH con una chiave, senza password. Se non riconosci il dispositivo, è un segnale serio: nessuno ha motivo di farlo su questo indirizzo.';
+const ADVICE_SMB1 = 'Ha cercato una vecchia versione della condivisione file di Windows, piena di falle note. Di solito lo fanno i programmi che cercano PC da attaccare. Non ha provato ad entrare.';
+const ADVICE_SHARE_MEDIO = 'Si è collegato alla condivisione file senza entrare, oppure ha fatto richieste insolite. Di solito è un dispositivo che cerca cartelle condivise, o un programma che controlla la rete.';
+// Services whose level alone would say something false (see testi.js for what each one is).
+const ADVICE_SERVICE = {
+  'Porta 135': 'Ha contattato i servizi di Windows, senza provare ad accedere. Può essere un programma che controlla la rete.',
+  'Porta 139': 'Ha bussato alla porta della vecchia condivisione file di Windows. Senza tentativi di accesso, di solito sta solo controllando.',
+  'Nome in rete': 'Ha chiesto sulla rete il nome di questo PC. È una richiesta normale di Windows: preoccupa solo se non riconosci il dispositivo.',
+  'Porta 7680': 'Ha bussato alla porta 7680, senza provare ad accedere. Di solito è un programma che controlla se il PC è acceso.',
+};
+// The detail label: SMB can name a Windows version where a tool would go.
+const toolLabel = tool => tool && /^Windows /.test(tool) ? 'Versione dichiarata' : 'Strumento riconosciuto';
+// The advice for one event, most specific first.
+function adviceOf(e) {
+  const what = String(e.what ?? '');
+  if (e.service === 'Condivisione file' && e.level === 'alto') return ADVICE_SHARE;
+  if (e.service === 'Desktop remoto' && e.level === 'alto') return ADVICE_RDP;
+  if (e.service === 'Scansione di porte') return ADVICE_SCAN;
+  if (e.fingerprint != null && e.password == null && e.level === 'alto') return ADVICE_KEY;
+  if (e.service === 'Condivisione file' && what.includes('SMB1')) return ADVICE_SMB1;
+  if (e.service === 'Condivisione file' && e.level === 'medio' && !what.startsWith('Si è collegato')) return ADVICE_SHARE_MEDIO;
+  if (Object.hasOwn(ADVICE_SERVICE, e.service)) return ADVICE_SERVICE[e.service];
+  return ADVICE[e.level];
+}
 
 // ---- Navigation: one place changes `nav`, and the browser history follows.
 function go(change, replace) {
@@ -348,10 +373,15 @@ function eventView(v) {
   if (e.password != null) field(dl, 'Password provata', el('span', '', show ? e.password || '(vuota)' : '••••••••', ' ', showPw ? null : act('reveal', show ? 'Nascondi' : 'Mostra', () => toggleReveal(v))), { mono: true });
   const program = programName(e.client);
   field(dl, 'Programma usato', program ?? e.client, { tech: program ? e.client : null });
+  field(dl, toolLabel(e.tool), e.tool);
+  field(dl, 'Dialetto SMB', e.dialect);
+  field(dl, 'Impronta della chiave', e.fingerprint, { mono: true, copy: e.fingerprint });
+  field(dl, 'Protocollo', e.protocol);
+  field(dl, 'Nome chiesto', e.asked, { mono: true });
   return [panelTitle(glyph(e), e.what),
     usesMyName(e) ? el('div', 'warnbox', 'Il nome utente provato è uno dei tuoi. ' + (share ? 'Se è un tuo dispositivo, Windows può averlo inviato da solo.' : 'Chi lo ha scritto potrebbe conoscerti.')) : null,
     dl, el('h3', '', 'Cosa significa'),
-    el('p', '', share && e.level === 'alto' ? ADVICE_SHARE : e.service === 'Desktop remoto' && e.level === 'alto' ? ADVICE_RDP : e.service === 'Scansione di porte' ? ADVICE_SCAN : ADVICE[e.level]),
+    el('p', '', adviceOf(e)),
     el('p', 'tech', service(e.service).text),
     el('h3', '', 'Cosa fare'), stepsList(e.source, [e]),
     el('div', 'pactions', e.source ? act('device', 'Scheda del dispositivo', () => openPanel(device, true)) : null, e.source ? allEvents(e.source) : null,
@@ -397,7 +427,9 @@ function eventText(e) {
   const t = x => clean(x ?? ''), program = programName(e.client);
   return ['Evento: ' + t(e.what), 'Quando: ' + exact(e.time), 'Dispositivo: ' + t(label(e.source)) + (e.source ? ' (' + t(e.source) + ')' : ''), 'Servizio: ' + t(e.service),
     e.port != null ? 'Porta: ' + t(e.port) : null, e.user ? 'Utente provato: ' + t(e.user) : null, e.device ? 'Computer: ' + t(e.device) : null,
-    e.client ? 'Programma: ' + t(program ?? e.client) : null, 'Password provata: ' + (e.password != null ? 'sì' : 'no')].filter(Boolean).join('\n');
+    e.client ? 'Programma: ' + t(program ?? e.client) : null, e.tool ? toolLabel(e.tool) + ': ' + t(e.tool) : null, e.dialect ? 'Dialetto SMB: ' + t(e.dialect) : null,
+    e.fingerprint ? 'Impronta della chiave: ' + t(e.fingerprint) : null, e.protocol ? 'Protocollo: ' + t(e.protocol) : null, e.asked ? 'Nome chiesto: ' + t(e.asked) : null,
+    'Password provata: ' + (e.password != null ? 'sì' : 'no')].filter(Boolean).join('\n');
 }
 function deviceView(v) {
   const ip = v.ip, evs = ofDevice(ip), own = ip === data.pc, dl = el('dl');
@@ -412,6 +444,8 @@ function deviceView(v) {
   field(dl, 'Servizi', list(e => e.service).join(', '));
   if (computers.length) field(dl, 'Computer', computers.slice(0, 5).join(', ') + (computers.length > 5 ? ' e altri ' + (computers.length - 5) : ''), { mono: true, copy: computers[0] });
   if (programs.length) field(dl, 'Programmi', [...new Set(programs.map(c => programName(c) ?? c))].slice(0, 5).join(', '));
+  const tools = list(e => e.tool);
+  if (tools.length) field(dl, tools.every(t => /^Windows /.test(t)) ? 'Versioni dichiarate' : 'Strumenti riconosciuti', tools.slice(0, 5).join(', '));
   return [panelTitle(typeIcon(ip), label(ip)), el('p', '', summary(evs, ip) + '.'),
     evs.some(usesMyName) ? el('div', 'warnbox', 'Ha provato un nome utente che è tuo.') : null,
     Object.hasOwn(noteMap, ip) ? el('div', 'quote', noteMap[ip]) : null, dl,
@@ -517,7 +551,8 @@ function summary(events, ip, news) {
   const logins = events.filter(e => e.level === 'alto').length;
   if (logins) return count(logins, 'tentativo di accesso', 'tentativi di accesso') + (auto ? ' in modo automatico' : '');
   const probes = events.filter(e => e.level === 'medio').length;
-  return probes ? 'Ha controllato le porte ' + count(probes, 'volta', 'volte') + ', senza provare ad accedere' : 'Ha solo aperto la pagina';
+  return probes ? 'Ha controllato le porte ' + count(probes, 'volta', 'volte') + ', senza provare ad accedere'
+    : events.every(e => e.service === 'Pagina web') ? 'Ha solo aperto la pagina' : 'Ha fatto solo richieste leggere, senza provare ad accedere';
 }
 function renderHero() {
   const news = data.events.filter(fresh), byIp = byDevice(news);

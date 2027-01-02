@@ -9,6 +9,7 @@ the connection.
 import ssl
 import struct
 
+import strumenti
 from winsmb import (
     LOGON_FAILURE,
     NTLM,
@@ -140,6 +141,9 @@ class Session:
         self._app = b""  # decrypted CredSSP bytes not parsed yet
         self._rounds = 0
         self._logged = False
+        self.user = None  # cookie user from the X.224 request
+        self.protocols = None  # protocols the client asked for
+        self.client = None  # tool named by the cookie or the login
 
     def feed(self, data):
         if self.closed:
@@ -182,11 +186,14 @@ class Session:
             len(rest) < 8 or rest[0] != 1 or struct.unpack_from("<H", rest, 2)[0] != 8
         ):
             raise ValueError("negotiation request")
+        self.user = user
+        self.protocols = struct.unpack_from("<I", rest, 4)[0] if rest else None
+        self.client = strumenti.rdp_client(user, self.protocols, None)
         self.on_request(user)
         if not rest:
             self.closed = True
             return CONFIRM
-        protocols = struct.unpack_from("<I", rest, 4)[0]  # trailing block ignored
+        protocols = self.protocols  # trailing block ignored
         if protocols & 8:
             return NEG_HEAD + struct.pack("<I", 8)  # HYBRID_EX
         if protocols & 2:
@@ -267,6 +274,7 @@ class Session:
             return _tsrequest(token if raw else _spnego(token))
         if step != 3:
             raise ValueError("NTLM message type")
+        self.client = strumenti.rdp_client(self.user, self.protocols, ntlm) or self.client
         self.on_login(ntlm_identity(ntlm))  # the proof is never read
         self._logged = True
         version = _version(message)

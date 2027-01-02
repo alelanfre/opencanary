@@ -18,10 +18,12 @@ from logging.handlers import RotatingFileHandler
 
 LOG = "/var/log/canary-scansioni/scansioni.log"
 CONF = "/etc/opencanaryd/opencanary.conf"
-PREFIX = "canary-porta "  # the same text is in the firewall rule
+# The same words are in the firewall rules: porta = closed port, muta = odd TCP flags, udp = UDP.
+NOTE = re.compile(r"canary-(porta|muta|udp) .*?\bSRC=([0-9a-fA-F.:]+) .*?\bPROTO=(TCP|UDP) .*?\bDPT=(\d+)\b")
+KIND = {"porta": "normale", "muta": "nascosta", "udp": "udp"}
+MIN_PORTS = {"normale": 3, "nascosta": 3, "udp": 10}  # fewer ports are normal in a home network
+HOME_NOISE = {67, 68, 123, 137, 138, 1900, 5353, 5355}  # what home devices send all day
 LOGTYPE = 99010
-NOTE = re.compile(re.escape(PREFIX) + r".*?\bSRC=([0-9a-fA-F.:]+) .*?\bPROTO=TCP .*?\bDPT=(\d+)\b")
-MIN_PORTS = 3  # fewer closed ports are normal in a home network
 QUIET, LONGEST = 5, 30  # seconds: a scan ends when it pauses, or is told in parts
 FORGET = 300  # a few ports this far apart are not a scan
 MAX_SOURCES, MAX_PORTS, MAX_LISTED = 256, 1024, 50
@@ -35,44 +37,62 @@ def open_ports(conf):
     return sorted({p for p in ports if type(p) is int and 0 < p < 65536})  # bool is not a port
 
 
+def parse(line):
+    """(kind, address, port) of a firewall note, or None. Checks protocol and noise."""
+    note = NOTE.search(line)
+    if not note:
+        return None
+    word, source, proto, port = note[1], note[2], note[3], int(note[4])
+    if (word == "udp") != (proto == "UDP"):
+        return None
+    if word == "udp" and port in HOME_NOISE:
+        return None
+    return KIND[word], source, port
+
+
 class Scans:
     def __init__(self):
-        self.sources = {}  # address -> [ports, first time, last time]
+        self.sources = {}  # (kind, address) -> [ports, first time, last time]
 
     def add(self, line, now):
-        note = NOTE.search(line)
+        note = parse(line)
         if not note:
             return
-        source, port = note[1], int(note[2])
-        if source not in self.sources and len(self.sources) >= MAX_SOURCES and not self.make_room():
+        kind, source, port = note
+        key = (kind, source)
+        if key not in self.sources and len(self.sources) >= MAX_SOURCES and not self.make_room():
             return  # the table is full of real scans: forged addresses must not fill the memory
-        state = self.sources.setdefault(source, [set(), now, now])
+        state = self.sources.setdefault(key, [set(), now, now])
         if len(state[0]) < MAX_PORTS:
             state[0].add(port)
         state[2] = now
 
     def make_room(self):
         """Forgets the oldest source that is not a scan yet; False if there is none."""
-        for source, (ports, _, _) in self.sources.items():
-            if len(ports) < MIN_PORTS:
-                del self.sources[source]
+        for key, (ports, _, _) in self.sources.items():
+            if len(ports) < MIN_PORTS[key[0]]:
+                del self.sources[key]
                 return True
         return False
 
     def finished(self, now, final=False):
-        """Events ready to be written: (address, ports, seconds). final: write every open scan."""
+        """Events ready to be written: (kind, address, ports, seconds). final: write every open scan."""
         ready = []
-        for source, (ports, first, last) in list(self.sources.items()):
-            if len(ports) >= MIN_PORTS:
+        for key, (ports, first, last) in list(self.sources.items()):
+            kind, source = key
+            if len(ports) >= MIN_PORTS[kind]:
                 if final or now - last >= QUIET or now - first >= LONGEST:
-                    ready.append((source, sorted(ports), int(last - first)))
-                    del self.sources[source]
+                    ready.append((kind, source, sorted(ports), int(last - first)))
+                    del self.sources[key]
             elif now - first >= FORGET:
-                del self.sources[source]
+                del self.sources[key]
         return ready
 
 
-def event(source, ports, seconds, when):
+def event(kind, source, ports, seconds, when):
+    data = {"PORTS": ports[:MAX_LISTED], "COUNT": len(ports), "SECONDS": seconds}
+    if kind != "normale":  # absent means a normal scan, as before
+        data["KIND"] = kind
     return json.dumps(
         {
             "logtype": LOGTYPE,
@@ -80,7 +100,7 @@ def event(source, ports, seconds, when):
             "src_host": source,
             "src_port": -1,
             "dst_port": -1,
-            "logdata": {"PORTS": ports[:MAX_LISTED], "COUNT": len(ports), "SECONDS": seconds},
+            "logdata": data,
         }
     )
 
@@ -105,8 +125,8 @@ class Log(RotatingFileHandler):
 
 
 def write(log, ready):
-    for source, ports, seconds in ready:
-        log.info(event(source, ports, seconds, datetime.now(timezone.utc)))
+    for kind, source, ports, seconds in ready:
+        log.info(event(kind, source, ports, seconds, datetime.now(timezone.utc)))
 
 
 def ports_command(path):
@@ -146,7 +166,8 @@ def main():
 
 
 if __name__ == "__main__":
-    if "--ports" in sys.argv:
-        ports_command(CONF)
+    args = sys.argv[1:]
+    if args[:1] == ["--ports"]:
+        ports_command(args[1] if len(args) > 1 else CONF)  # optional file, for tests and the PC
     else:
         main()

@@ -106,5 +106,26 @@ class OffScene(unittest.TestCase):
         self.assertTrue(found["events"])
 
 
+class ToolsScene(unittest.TestCase):
+    def test_every_new_kind_of_event_is_in_the_scene(self):
+        found = result("strumenti")
+        services = {r["service"] for r in found["events"]}
+        for service in ("SSH", "Porta 135", "Porta 139", "Nome in rete", "Porta 7680", "Condivisione file", "Scansione di porte"):
+            with self.subTest(service=service):
+                self.assertIn(service, services)
+        self.assertEqual(len(rows("strumenti", fingerprint=None)), len(found["events"]) - 1)  # only the key attempt has one
+        self.assertTrue(rows("strumenti", tool="Nmap") and rows("strumenti", tool="Hydra") and rows("strumenti", dialect="3.1.1"))
+        self.assertTrue(rows("strumenti", what="Ha cercato porte aperte di nascosto") and rows("strumenti", what="Ha cercato porte aperte (UDP)"))
+
+    def test_the_tool_scene_has_a_search_then_a_login(self):
+        found = result("strumenti")
+        tool = [r for r in found["events"] if r["source"] == "192.168.1.74"]
+        self.assertTrue(any(r["service"] == "Porta 135" for r in tool))
+        self.assertTrue(any(r["level"] == "alto" for r in tool))
+        self.assertIsNotNone(found["sources"]["192.168.1.74"]["path"])
+        self.assertEqual(found["sources"]["192.168.1.78"]["tool"], "Impacket")
+        self.assertIsNone(found["sources"]["192.168.1.74"]["tool"])  # libssh is only a guess
+
+
 if __name__ == "__main__":
     unittest.main()
