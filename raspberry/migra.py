@@ -88,6 +88,8 @@ def migrate(conf, template):
         for key, default in template.items():
             if not key.startswith(module + ".") or key in new:
                 continue
+            if key == module + ".port" and new.get(module + ".enabled") is False and module not in added:
+                continue  # left out by one_port_each(): the module is off anyway
             value = default
             if old is not None:
                 suffix = key[len(module) + 1:]
@@ -114,11 +116,33 @@ def migrate(conf, template):
         if new.get(module + ".enabled") is True and conflicts_with(new, module):
             new[module + ".enabled"] = False
             changes.append(f"{module} spento: la sua porta e' gia' usata da un altro modulo")
+    changes += one_port_each(new)
     clash = conflicts(new)
     if clash:
         text = "; ".join(f"{proto} {port}: {', '.join(names)}" for (proto, port), names in clash.items())
         raise ConfigError(f"due moduli accesi sulla stessa porta ({text})")
     return new, changes
+
+
+def one_port_each(conf):
+    """OpenCanary does not start if two "*.port" settings are equal, even for modules that are
+    off and even when one is UDP. Drops those of modules that are off; returns the changes."""
+    users = {}
+    for key, value in conf.items():
+        if key.endswith(".port"):
+            users.setdefault(value, []).append(key[:-len(".port")])
+    changes = []
+    for port, names in users.items():
+        on = [n for n in names if conf.get(n + ".enabled") is True]
+        if len(on) > 1:
+            raise ConfigError(f"due moduli accesi sulla stessa porta ({port}: {', '.join(on)})")
+        # All off: a new module keeps its own.
+        keep = on[0] if on else next((n for n in names if n in REPLACES), names[0])
+        for name in names:
+            if name != keep:
+                del conf[name + ".port"]
+                changes.append(f"{name}.port tolta: il modulo e' spento e la porta {port} e' di {keep}")
+    return changes
 
 
 def ports_of(conf):

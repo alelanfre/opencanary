@@ -12,11 +12,8 @@
   3. Apri il pannello con `pannello/avvia.cmd` e tocca lo stato in alto: alla voce Collegamento deve comparire "Wi-Fi".
   4. Se non torna, ricollega il cavo al PC: gli eventi si leggono di nuovo da li'.
 
-- [ ] **Portare sulla scheda tutta la versione nuova** (scansioni comprese). Provata a pezzi sulla scheda senza installarla; l'aggiornamento completo non e' ancora stato fatto.
-  1. Con il cavo USB collegato, fai doppio clic su `pannello/aggiorna-honeypot.cmd`, rispondi `s` e scrivi la password della scheda (una sola volta).
-  2. Controlla con `pannello/controlla.cmd`: moduli nuovi "si", scansioni e muro "attivo", comando di lettura "aggiornato".
-  3. Fai una scansione vera dal PC e guarda se compare nel pannello.
-  4. Se qualcosa non va: `python pannello/wifi.py --indietro`.
+- [x] **Portare sulla scheda tutta la versione nuova** (scansioni comprese). Fatto il 2 gennaio 2027: risposte uguali a Windows 11 con `confronta.py`, porte chiuse silenziose, scansione e accesso SSH finti visti nel pannello. Il ritorno automatico alla versione di prima ha funzionato al primo tentativo, fallito.
+- [ ] **Riavviare la scheda** e controllare con `pannello/controlla.cmd` che tutto riparta da solo.
 - [ ] **Accendere, se vuoi, l'avvio automatico del pannello** con `pannello/avvio-automatico.cmd`.
 
 Non scrivere qui il nome del finto PC: il progetto su GitHub e' pubblico.
@@ -119,12 +116,12 @@ Fatte tutte e cinque le tappe. Da provare dal vivo: l'avviso della campanella e 
 
 ## Altri 100 miglioramenti (31 dicembre 2026)
 
-Scritti tutti. I punti 116-120 iniziano a lavorare solo dopo l'attivazione sulla scheda. Non ancora provati dal vivo: 101-102 e 117 (servono la scheda e la password), 194 (contrasto elevato), la stampa su carta.
+Scritti tutti. I punti 116-120 sono attivi sulla scheda dal 2 gennaio 2027. Non ancora provati dal vivo: 101 (`aggiorna-honeypot.cmd` fa lo stesso lavoro) e 117, 194 (contrasto elevato), la stampa su carta.
 
 ### Attivazione e controllo
 
 - [ ] 101. Rilevamento delle scansioni attivabile con una sola password (`attiva-scansioni.cmd`).
-- [ ] 102. Verifica finale automatica: servizio attivo e registro leggibile.
+- [x] 102. Verifica finale automatica: servizio attivo e registro leggibile.
 - [x] 103. Stato della scheda senza password (`controlla.cmd`).
 - [x] 104. Segnalazione del comando di lettura vecchio sulla scheda.
 - [x] 105. Prove automatiche di `wifi.py`.
@@ -147,11 +144,11 @@ Scritti tutti. I punti 116-120 iniziano a lavorare solo dopo l'attivazione sulla
 
 ### Servizio delle scansioni
 
-- [ ] 116. Durata di ogni scansione.
+- [x] 116. Durata di ogni scansione.
 - [ ] 117. Scansioni aperte salvate allo spegnimento.
-- [ ] 118. Memoria limitata anche con indirizzi falsi.
-- [ ] 119. Errore chiaro se la configurazione non si legge.
-- [ ] 120. Disco pieno segnalato senza fermare il servizio.
+- [x] 118. Memoria limitata anche con indirizzi falsi.
+- [x] 119. Errore chiaro se la configurazione non si legge.
+- [x] 120. Disco pieno segnalato senza fermare il servizio.
 
 ### Controllo della scheda (`controllo.sh`)
 
@@ -432,10 +429,11 @@ Provate con le prove automatiche. Sulla scheda, in una cartella temporanea: limi
 
 ### Correzioni dopo la seconda revisione (2 gennaio 2027)
 
-Provate con le prove automatiche, non ancora sulla scheda.
+Provate con le prove automatiche e installate sulla scheda; l'ultima viene dal primo aggiornamento vero.
 
 - [x] Pannello: chi fa una scansione di porte non risulta più «Poco» preoccupante.
 - [x] Pannello: l'avviso di registro molto lungo conta le righe lette, non gli eventi raggruppati.
 - [x] Pannello: da Ctrl+K, su schermi stretti, pagine e filtri chiudono il pannello aperto.
 - [x] Pannello: «Cancella i miei dati» toglie anche passi, segni «Ho controllato», indirizzo del PC e avvisi.
 - [x] Scansioni: rispettano `ip.ignorelist`.
+- [x] Migrazione: toglie le porte dei moduli spenti che ne ripetono una accesa. OpenCanary non partiva e il primo aggiornamento vero è tornato indietro da solo.

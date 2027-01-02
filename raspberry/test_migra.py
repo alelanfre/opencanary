@@ -10,6 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.dirname(HERE))  # the opencanary package
 
 import migra  # noqa: E402
 
@@ -145,6 +146,28 @@ class MigrateTest(unittest.TestCase):
         new, changes = self.migrated(conf)
         self.assertIs(new["winnames.enabled"], False)
         self.assertTrue(any(c.startswith("winnames spento") for c in changes))
+
+    def test_opencanary_accepts_every_result(self):
+        # Its own check counts the ports of modules that are off, too: the first real update failed on this.
+        try:
+            from opencanary.config import Config
+        except ImportError as e:
+            self.skipTest(str(e))
+        first = {k: v for k, v in OLD.items() if not k.startswith(("winrdp", "winsmb"))}
+        first.update({"rdp.enabled": True, "rdp.port": 3389, "tcpbanner_3.enabled": True, "tcpbanner_3.port": 445})
+        cases = [OLD, first, TEMPLATE, dict(OLD, **{"ssh.enabled": False}), dict(OLD, **{"tcpbanner.enabled": False}),
+                 dict(OLD, **{"winrpc.port": 445}), dict(OLD, **{"tcpbanner_3.enabled": False, "tcpbanner_3.port": 445})]
+        for conf in cases:
+            new, _ = self.migrated(conf)
+            box = Config.__new__(Config)
+            box._Config__config = dict(new)
+            self.assertEqual([str(e) for e in box.checkValues()], [])
+            self.assertEqual(self.migrated(new), (new, []))
+
+    def test_two_modules_on_with_one_port_number_are_refused(self):
+        # http on TCP and sip on UDP could live together, but OpenCanary refuses them.
+        with self.assertRaises(migra.ConfigError):
+            self.migrated(dict(OLD, **{"http.enabled": True, "http.port": 5060, "sip.enabled": True, "sip.port": 5060}))
 
     def test_input_not_modified(self):
         before = json.dumps(OLD, sort_keys=True)
