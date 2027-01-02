@@ -26,6 +26,7 @@ La pagina si aggiorna da sola ogni 5 secondi. In alto trovi subito la risposta:
 - Gli eventi uguali e vicini stanno in una riga sola ("40 tentativi in 2 minuti"): toccala per vederli tutti.
 - Tocca un evento per leggere cosa significa e cosa fare, con i passi da spuntare. Su schermi grandi i dettagli si aprono a lato; le frecce passano all'evento prima o dopo, Esc chiude.
 - **Scansione di porte**: compare quando un dispositivo prova più porte per scoprire quali sono aperte, se hai attivato `raspberry/scansioni.sh` sulla scheda.
+- **Strumenti d'attacco**: la pagina li segnala solo quando il programma dichiara il proprio nome (per esempio Hydra o Nmap). Un sospetto, come «forse Impacket», si legge nei dettagli ma non aggiunge questo avviso. Chi prova ad accedere resta comunque rosso.
 - **Scheda del dispositivo**: primo e ultimo contatto, servizi toccati, nomi e password più provati. Qui scegli nome e tipo, scrivi una nota e copi un riassunto da inviare (senza password).
 - **I miei nomi utente**: indica i nomi che usi davvero e la pagina ti segnala chi ne prova uno.
 - **Parole tecniche**: un breve glossario, che si apre anche dalle parole sottolineate a puntini.
@@ -93,7 +94,7 @@ Doppio clic, sul PC Windows:
 | `collega-wifi.cmd` | Prepara la lettura via Wi-Fi (chiede la password della scheda). |
 | `aggiorna-honeypot.cmd` | Porta sulla scheda tutta la versione nuova, con una sola password. Prima fa una copia; se qualcosa fallisce torna indietro. |
 | `attiva-scansioni.cmd` | Attiva solo il rilevamento delle scansioni e la lettura via Wi-Fi. Non serve se usi `aggiorna-honeypot.cmd`. |
-| `controlla.cmd` | Controlla la scheda senza password: cavo, honeypot, Wi-Fi, scansioni. Dice anche se il comando di lettura è vecchio. |
+| `controlla.cmd` | Controlla la scheda senza password: cavo, honeypot, moduli nuovi, Wi-Fi, scansioni e porte silenziose. Dice anche se il comando di lettura è vecchio. |
 
 ## Se qualcosa non va
 

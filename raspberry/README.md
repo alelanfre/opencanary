@@ -5,7 +5,7 @@
 Questo progetto trasforma un Raspberry Pi (o una scheda simile con Debian a 64 bit, come l'Arduino UNO Q) in un **finto PC con Windows 11**. Serve a far uscire allo scoperto chi curioseggia nella rete. Risponde su queste porte:
 
 - 3389: Desktop remoto (`raspberry/winsmb/winrdp.py`). Risponde come Windows 11, chiede l'accesso protetto (NLA) e rifiuta sempre. Registra chi si collega e il nome utente provato
-- 22: SSH, come OpenSSH per Windows. Registra utente, password e impronta delle chiavi provate
+- 22: SSH, come OpenSSH per Windows. Registra utente, password e impronta delle chiavi provate, e chiude dopo 6 tentativi
 - 445: condivisione file di Windows (`raspberry/winsmb/`). Risponde come Windows 11, chiede utente e password e rifiuta sempre
 - 135: servizi di Windows (RPC). Risponde come Windows 11 a chi chiede il nome del PC o l'elenco dei servizi
 - 139: vecchia condivisione file (NetBIOS). Porta allo stesso accesso finto della 445
@@ -84,7 +84,7 @@ cd canary
 sudo bash raspberry/install.sh
 ```
 
-L'installazione si puo' rilanciare: aggiorna il programma ma **non sovrascrive** il file di configurazione `/etc/opencanaryd/opencanary.conf`.
+L'installazione si puo' rilanciare: aggiorna il programma e **conserva le tue scelte** in `/etc/opencanaryd/opencanary.conf`. Se la configurazione e' vecchia, la passa ai moduli nuovi e ne lascia una copia accanto.
 
 ## Prova
 
@@ -124,12 +124,12 @@ Tipi di evento (`logtype`):
 - 99005: porta 135 (`ACTION`: cosa ha chiesto)
 - 99006: porta 139 (`CALLED` e `CALLING`: i nomi usati)
 - 99007: ricerca del nome del finto PC in rete
-- 99008: condivisione file toccata senza provare ad accedere (per esempio cercando il vecchio SMB1)
+- 99008: condivisione file toccata senza provare ad accedere. "SMB1" compare solo per chi accetta soltanto quella vecchia versione
 - 99009: porta 7680
 - 99010: scansione di porte (vedi sotto)
 - 1001: messaggi interni del programma
 
-Negli accessi, `CLIENT` dice quale programma e' stato riconosciuto (per esempio Hydra o Nmap) o quale versione di Windows dichiara. E' un indizio, non una prova.
+Negli accessi, `CLIENT` dice quale programma e' stato riconosciuto (per esempio Hydra o Nmap) o quale versione di Windows dichiara. E' un indizio, non una prova. Quando c'e' scritto "forse" o "spesso" e' solo un sospetto, e il pannello non lo conta come strumento d'attacco.
 
 Per il Desktop remoto, `src_host` e `src_port` collegano il collegamento (99002) al tentativo di accesso (99003).
 
@@ -191,7 +191,7 @@ Linux risponde "chiusa" a chi prova una porta non usata; il firewall di Windows 
 sudo bash raspberry/muro.sh
 ```
 
-- Restano raggiungibili solo le porte finte, il ping e la lettura del registro dal tuo PC. Cavo USB e programmi della scheda non sono toccati.
+- Restano raggiungibili solo le porte finte (TCP e UDP, prese dalla configurazione), il ping e la lettura del registro dal tuo PC. Cavo USB e programmi della scheda non sono toccati.
 - **Se gestisci la scheda con l'SSH vero, non usarlo:** ti chiuderebbe fuori. Lo script se ne accorge e si ferma.
 - Se le regole non si caricano, la rete resta com'era.
 - Se cambi le porte nella configurazione, rilancia lo script.
@@ -246,6 +246,7 @@ Leggi gli ultimi messaggi con `sudo journalctl -u canary -n 30`. Se compare `226
 - Desktop remoto e condivisione file arrivano fino al rifiuto della password, ma non vanno oltre. La password non viene registrata: viaggia gia' protetta, e il registro contiene solo utente, dominio e nome del computer. Un attaccante esperto, o uno strumento che analizza a fondo il sistema, puo' accorgersi del trucco. A quel punto pero' il suo collegamento e' gia' nel registro.
 - Il certificato del Desktop remoto sta in `/var/lib/canary/rdp.pem` ed e' creato al primo avvio, con il nome del finto PC. Non e' firmato da nessuna autorita': un client che avvisa del certificato non conosciuto e' normale.
 - Un PC della rete che cerca cartelle condivise puo' toccare la porta 445 senza cattive intenzioni. Windows puo' anche inviare da solo il nome di chi lo usa.
+- Se la scheda si accende prima del router, il finto PC riprova ogni 30 secondi a rispondere alle ricerche del suo nome (porta 5355): all'inizio puo' tacere.
 
 ## Disinstallare
 
@@ -278,10 +279,10 @@ Con l'Arduino UNO Q collegato via USB al PC Windows: doppio clic su `pannello/ag
 
 - Installa la versione del PC, il rilevamento delle scansioni, le porte chiuse silenziose e la lettura via Wi-Fi.
 - Prima fa una copia in `/var/backups/canary` (tiene le ultime 2). Se un passo fallisce torna da solo alla versione di prima.
-- Alla fine controlla servizio, porte, lettura, scansioni e porte silenziose.
+- Alla fine controlla servizio, lettura, scansioni, porte silenziose e le porte dei moduli accesi nella tua configurazione. Un modulo che hai spento tu non e' un errore.
 - Per tornare indietro a mano: `python pannello/wifi.py --indietro`. Restano solo gli utenti di servizio e gli ultimi ritocchi del travestimento.
 
-Su un'altra scheda: copia la cartella come al passo 2 (cancellando prima la vecchia, `rm -rf ~/canary`) e rilancia `sudo bash raspberry/install.sh`. La configurazione esistente passa da sola ai moduli nuovi, con una copia accanto: le tue scelte restano. `aggiorna.sh` invece attiva anche le porte silenziose: non usarlo se gestisci la scheda con l'SSH vero.
+Su un'altra scheda: copia la cartella come al passo 2 (cancellando prima la vecchia, `rm -rf ~/canary`) e rilancia `sudo bash raspberry/install.sh`. La configurazione esistente passa da sola ai moduli nuovi, compresi Desktop remoto e porta 445 delle prime versioni, con una copia accanto. I moduli che hai spento restano spenti. `aggiorna.sh` invece attiva anche le porte silenziose: non usarlo se gestisci la scheda con l'SSH vero.
 
 Per prendere le novita' dell'OpenCanary originale, sul PC: `git pull upstream master`.
 

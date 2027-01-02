@@ -11,7 +11,7 @@ Il fork usa OpenCanary per trasformare un Raspberry Pi o un Arduino UNO Q in un 
 
 | Cartella | Contenuto |
 |---|---|
-| [`raspberry/`](raspberry/README.md) | Installazione, configurazione e travestimento da Windows 11, con condivisione file e Desktop remoto finti |
+| [`raspberry/`](raspberry/README.md) | Installazione, configurazione e travestimento da Windows 11, con SSH, condivisione file, Desktop remoto e servizi di Windows finti; rilevamento delle scansioni e aggiornamento con copia di sicurezza |
 | [`pannello/`](pannello/README.md) | Pagina locale per leggere gli eventi in modo semplice |
 | [`todo.md`](todo.md) | Lavori ancora da fare |
 

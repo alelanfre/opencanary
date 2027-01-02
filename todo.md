@@ -283,7 +283,7 @@ Scritti tutti. I punti 116-120 iniziano a lavorare solo dopo l'attivazione sulla
 
 ## Altri 100 miglioramenti, solo honeypot (1 gennaio 2027)
 
-Scritti tutti. **Nessuno e' ancora attivo sulla scheda**: serve l'aggiornamento qui sopra.
+Scritti tutti e pubblicati su GitHub il 2 gennaio 2027, con le correzioni in fondo. **Nessuno e' ancora attivo sulla scheda**: serve l'aggiornamento qui sopra.
 
 - Provato sulla scheda, in una cartella temporanea: SSH con client veri, porte 135, 139, 445 e 7680 uguali al Windows 11 di riferimento in 16 confronti, nomi in rete, regole del muro e delle scansioni in una rete isolata.
 - Provato solo con comandi finti: aggiornamento, ritorno indietro, travestimento (267, 268). Manca anche la prova dopo un riavvio della scheda.
@@ -417,6 +417,8 @@ Scritti tutti. **Nessuno e' ancora attivo sulla scheda**: serve l'aggiornamento 
 - [x] 300. Controllo delle porte silenziose.
 
 ### Correzioni dopo la revisione (2 gennaio 2027)
+
+Provate con le prove automatiche. Sulla scheda, in una cartella temporanea: limite dell'SSH, nomi dopo il ritorno della rete e regole del muro.
 
 - [x] Nomi in rete: se all'avvio manca il Wi-Fi, riprova ogni 30 secondi.
 - [x] SSH: chiude al sesto rifiuto, così nessuna password resta fuori dal registro.

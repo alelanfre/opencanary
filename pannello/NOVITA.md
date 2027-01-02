@@ -13,12 +13,15 @@ Questa serie riguarda il finto PC. Le novità sulla scheda partono dopo `aggiorn
 ## Attacchi riconosciuti meglio
 
 - Il pannello indica il programma usato, se si riconosce: Hydra, Nmap, Impacket, PuTTY e altri. È un indizio, può sbagliare.
-- Segnala chi cerca il vecchio SMB1, le scansioni nascoste e quelle UDP.
+- Un programma solo sospettato («forse Impacket») non viene più segnalato come strumento d'attacco: anche app normali si presentano così. Chi prova ad accedere resta comunque rosso.
+- Segnala chi cerca solo il vecchio SMB1, le scansioni nascoste e quelle UDP.
 - «Percorso d'attacco»: lo stesso dispositivo prima cerca il PC e poi prova ad entrare entro un'ora.
 
 ## Aggiornamento
 
 - `aggiorna-honeypot.cmd` fa tutto con una sola password, con copia di sicurezza e ritorno automatico se qualcosa fallisce.
+- Le configurazioni vecchie passano da sole ai moduli nuovi; quelli che hai spento restano spenti.
+- Il controllo finale guarda le porte accese nella tua configurazione, compresa quella del Desktop remoto.
 - `controlla.cmd` dice anche se i moduli nuovi e le porte silenziose sono attivi.
 
 # Novità del pannello (101-200)
